@@ -25,6 +25,7 @@ import {
   Smartphone,
   Sparkles,
   ChevronRight,
+  X,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { PREMIUM_SERVICES, getCalendarDays, getInitialSlots, DATA_VERSION } from './data';
@@ -244,42 +245,13 @@ export default function App() {
 
   // Quick Action: Barber Walk-in generator
   const handleRegisterWalkIn = () => {
-    // Find first available slot for today
-    const availableSlot = bookingSlots.find((slot) => slot.date === todayDayNum && slot.status === 'available');
-    if (!availableSlot) {
-      showToast('No hay turnos disponibles para registrar llegada hoy.');
+    if (barberStatus === 'ocupado') {
+      setBarberStatus('disponible');
+      showToast('Atención finalizada. Barbero disponible para clientes presenciales.');
       return;
     }
-
-    // Set a random client name
-    const randomGuests = [
-      'Juan Pérez',
-      'Claudia Martín',
-      'Luis Ramírez',
-      'Ana García',
-      'Marta López',
-      'Miguel Torres',
-    ];
-    const pickedName = randomGuests[Math.floor(Math.random() * randomGuests.length)];
-    const randomService = services[Math.floor(Math.random() * services.length)];
-
-    setBookingSlots((prev) =>
-      prev.map((slot) =>
-        slot.id === availableSlot.id
-          ? {
-              ...slot,
-              status: 'occupied',
-              client: pickedName,
-              service: randomService.name,
-              phone: '+34 600 000 000',
-              source: 'walk-in',
-            }
-          : slot
-      )
-    );
-
     setBarberStatus('ocupado');
-    showToast(`Llegada registrada: ${pickedName} - ${randomService.name} a las ${availableSlot.time}`);
+    showToast('Atendiendo a un cliente presencial. El estado se refleja en la página del cliente.');
   };
 
   // Toggle slot availability on Admin tap
@@ -493,6 +465,92 @@ export default function App() {
       element.scrollIntoView({ behavior: 'smooth' });
     }
   };
+
+  function renderTodayAppointments() {
+    if (todayAppointments.length === 0) {
+      return (
+        <div className="text-center py-16 text-slate-500">
+          <p className="text-sm italic">No hay citas agendadas para hoy.</p>
+          <p className="text-xs mt-2 text-slate-600">Los clientes pueden reservar desde el Portal Cliente.</p>
+        </div>
+      );
+    }
+    return (
+      <div className="space-y-3">
+        {todayAppointments.map((slot) => (
+          <div
+            key={slot.id}
+            className={`p-4 rounded-xl border transition-all duration-300 ${
+              slot.status === 'pending'
+                ? 'bg-yellow-500/[0.04] border-yellow-500/20'
+                : 'bg-[#0f172a]/60 border-white/5'
+            }`}
+          >
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-4">
+              <div className="font-mono text-sm font-bold text-slate-400 w-16">
+                {slot.time}
+              </div>
+              <div className="h-8 w-[1px] bg-white/10"></div>
+              <div>
+                <p className="text-sm font-semibold text-white">
+                  {slot.client}
+                </p>
+                <p className="text-[10px] text-slate-500">
+                  {slot.service}
+                </p>
+                <div className="flex flex-wrap gap-2 mt-1">
+                  <span className={`text-[9px] font-mono uppercase px-2 py-0.5 rounded font-bold tracking-wider ${
+                    slot.status === 'pending'
+                      ? 'bg-yellow-500/10 text-yellow-400 border border-yellow-500/20'
+                      : 'bg-green-500/10 text-green-400 border border-green-500/20'
+                  }`}>
+                    {slot.status === 'pending' ? 'Pendiente' : 'Confirmada'}
+                  </span>
+                  {slot.source && (
+                    <span className="text-[9px] font-mono uppercase text-slate-500 bg-slate-800/50 px-2 py-0.5 rounded border border-slate-700/50">
+                      {slot.source === 'whatsapp' ? 'WhatsApp' : slot.source === 'walk-in' ? 'Presencial' : 'Sistema'}
+                    </span>
+                  )}
+                  {slot.phone && (
+                    <span className="text-[9px] font-mono text-slate-500">
+                      {slot.phone}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-start gap-1.5 shrink-0">
+              {slot.status === 'pending' ? (
+                <>
+                  <button
+                    onClick={() => handleAcceptAppointment(slot)}
+                    className="text-[9px] font-mono uppercase px-3 py-2 rounded-lg border font-bold tracking-wider transition-all cursor-pointer bg-green-500/10 text-green-400 border-green-500/20 hover:bg-green-500/20"
+                  >
+                    Aceptar
+                  </button>
+                  <button
+                    onClick={() => handleRejectAppointment(slot)}
+                    className="text-[9px] font-mono uppercase px-3 py-2 rounded-lg border font-bold tracking-wider transition-all cursor-pointer bg-red-500/10 text-red-400 border-red-500/20 hover:bg-red-500/20"
+                  >
+                    Rechazar
+                  </button>
+                </>
+              ) : (
+                <button
+                  onClick={() => handleSendReminder(slot)}
+                  className="text-[9px] font-mono uppercase px-3 py-2 rounded-lg border font-bold tracking-wider transition-all cursor-pointer bg-cyan-500/10 text-cyan-400 border-cyan-500/20 hover:bg-cyan-500/20"
+                >
+                  Recordar
+                </button>
+              )}
+            </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  }
 
   return (
     <div className="immersive-bg text-slate-100 min-h-screen font-sans flex flex-col justify-between overflow-x-hidden pb-16 md:pb-0 relative">
@@ -835,6 +893,29 @@ export default function App() {
                 ))}
               </div>
             </section>
+
+            {/* Barber availability banner for walk-in clients */}
+            <div className="max-w-7xl mx-auto px-4 my-6">
+              <div className={`flex items-center gap-3 px-4 py-3 rounded-2xl border ${
+                barberStatus === 'disponible'
+                  ? 'bg-green-500/10 border-green-500/20 text-green-400'
+                  : 'bg-rose-500/10 border-rose-500/20 text-rose-400'
+              }`}>
+                <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                  barberStatus === 'disponible' ? 'bg-green-400 animate-pulse' : 'bg-rose-400'
+                }`}></span>
+                <div className="flex-1 min-w-0">
+                  <p className="text-xs font-bold uppercase tracking-wider">
+                    {barberStatus === 'disponible' ? 'Barbero disponible' : 'Barbero ocupado'}
+                  </p>
+                  <p className="text-[10px] opacity-70 mt-0.5">
+                    {barberStatus === 'disponible'
+                      ? 'Puedes acercarte al local sin necesidad de reserva.'
+                      : 'Atendiendo a un cliente. Vuelve a consultar en unos minutos.'}
+                  </p>
+                </div>
+              </div>
+            </div>
 
             {/* Casos de Clientes Gallery */}
             <ClientCases />
@@ -1238,7 +1319,7 @@ export default function App() {
           </div>
         ) : (
           /* ==================== BARBER ADMIN DASHBOARD SCREEN ==================== */
-          <div className="animate-fade-in py-8 px-4 md:px-8 max-w-7xl mx-auto space-y-8">
+          <div className="animate-fade-in py-6 px-3 sm:py-8 sm:px-8 max-w-7xl mx-auto space-y-6 sm:space-y-8 overflow-x-hidden">
             <header className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-white/[0.01] p-6 rounded-2xl border border-white/5">
               <div className="space-y-1">
                 <span className="text-[10px] font-mono tracking-widest uppercase font-bold text-cyan-400">
@@ -1263,18 +1344,22 @@ export default function App() {
               {/* Action FAB triggered helper inside header */}
               <button
                 onClick={handleRegisterWalkIn}
-                className="bg-[#38bdf8] text-[#020617] hover:opacity-90 font-bold text-xs px-5 py-3 rounded-xl tracking-wider uppercase flex items-center gap-2 shadow-lg shadow-[#38bdf8]/15 cursor-pointer"
+                className={`font-bold text-xs px-5 py-3 rounded-xl tracking-wider uppercase flex items-center gap-2 shadow-lg cursor-pointer ${
+                  barberStatus === 'ocupado'
+                    ? 'bg-rose-500/20 text-rose-400 border border-rose-500/30 hover:bg-rose-500/30'
+                    : 'bg-[#38bdf8] text-[#020617] hover:opacity-90 shadow-[#38bdf8]/15'
+                }`}
               >
-                <Plus className="w-4 h-4 text-[#020617]" />
-                Registrar llegada
+                {barberStatus === 'ocupado' ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+                {barberStatus === 'ocupado' ? 'Finalizar atención' : 'Iniciar atención'}
               </button>
             </header>
 
             {/* Admin Sub-Tab Navigation */}
-            <div className="flex gap-2 overflow-x-auto bg-[#0f172a]/60 p-2 rounded-2xl border border-white/5 custom-scrollbar">
+            <div className="flex gap-1 overflow-x-auto bg-[#0f172a]/60 p-1.5 sm:p-2 rounded-2xl border border-white/5 custom-scrollbar -mx-3 sm:mx-0 px-3 sm:px-0">
               <button
                 onClick={() => setAdminSubTab('dashboard')}
-                className={`shrink-0 px-4 py-2 rounded-xl text-xs font-bold tracking-wider transition-all ${
+                className={`shrink-0 px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl text-[10px] sm:text-xs font-bold tracking-wider transition-all ${
                   adminSubTab === 'dashboard'
                     ? 'bg-cyan-400 text-[#020617] shadow-lg shadow-cyan-500/20'
                     : 'text-slate-400 hover:text-white hover:bg-white/5'
@@ -1284,7 +1369,7 @@ export default function App() {
               </button>
               <button
                 onClick={() => setAdminSubTab('turnos')}
-                className={`shrink-0 px-4 py-2 rounded-xl text-xs font-bold tracking-wider transition-all ${
+                className={`shrink-0 px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl text-[10px] sm:text-xs font-bold tracking-wider transition-all ${
                   adminSubTab === 'turnos'
                     ? 'bg-cyan-400 text-[#020617] shadow-lg shadow-cyan-500/20'
                     : 'text-slate-400 hover:text-white hover:bg-white/5'
@@ -1294,7 +1379,7 @@ export default function App() {
               </button>
               <button
                 onClick={() => setAdminSubTab('servicios')}
-                className={`shrink-0 px-4 py-2 rounded-xl text-xs font-bold tracking-wider transition-all ${
+                className={`shrink-0 px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl text-[10px] sm:text-xs font-bold tracking-wider transition-all ${
                   adminSubTab === 'servicios'
                     ? 'bg-cyan-400 text-[#020617] shadow-lg shadow-cyan-500/20'
                     : 'text-slate-400 hover:text-white hover:bg-white/5'
@@ -1304,7 +1389,7 @@ export default function App() {
               </button>
               <button
                 onClick={() => setAdminSubTab('products')}
-                className={`shrink-0 px-4 py-2 rounded-xl text-xs font-bold tracking-wider transition-all ${
+                className={`shrink-0 px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl text-[10px] sm:text-xs font-bold tracking-wider transition-all ${
                   adminSubTab === 'products'
                     ? 'bg-cyan-400 text-[#020617] shadow-lg shadow-cyan-500/20'
                     : 'text-slate-400 hover:text-white hover:bg-white/5'
@@ -1314,7 +1399,7 @@ export default function App() {
               </button>
               <button
                 onClick={() => setAdminSubTab('cases')}
-                className={`shrink-0 px-4 py-2 rounded-xl text-xs font-bold tracking-wider transition-all ${
+                className={`shrink-0 px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl text-[10px] sm:text-xs font-bold tracking-wider transition-all ${
                   adminSubTab === 'cases'
                     ? 'bg-cyan-400 text-[#020617] shadow-lg shadow-cyan-500/20'
                     : 'text-slate-400 hover:text-white hover:bg-white/5'
@@ -1324,7 +1409,7 @@ export default function App() {
               </button>
               <button
                 onClick={() => setAdminSubTab('accounting')}
-                className={`shrink-0 px-4 py-2 rounded-xl text-xs font-bold tracking-wider transition-all ${
+                className={`shrink-0 px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl text-[10px] sm:text-xs font-bold tracking-wider transition-all ${
                   adminSubTab === 'accounting'
                     ? 'bg-cyan-400 text-[#020617] shadow-lg shadow-cyan-500/20'
                     : 'text-slate-400 hover:text-white hover:bg-white/5'
@@ -1334,9 +1419,17 @@ export default function App() {
               </button>
             </div>
 
+            <AnimatePresence mode="wait">
             {adminSubTab === 'dashboard' && (
-            <>
-            <section className="glass-panel p-6 rounded-2xl border border-cyan-500/10">
+            <motion.div
+              key="dashboard"
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -12 }}
+              transition={{ duration: 0.25 }}
+              className="space-y-6"
+            >
+            <section className="glass-panel p-4 sm:p-6 rounded-2xl border border-cyan-500/10">
               <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                 <div>
                   <span className="text-[10px] font-mono tracking-widest uppercase font-bold text-cyan-400">
@@ -1387,91 +1480,21 @@ export default function App() {
                 </span>
               </div>
 
-              {todayAppointments.length === 0 ? (
-                <div className="text-center py-16 text-slate-500">
-                  <p className="text-sm italic">No hay citas agendadas para hoy.</p>
-                  <p className="text-xs mt-2 text-slate-600">Los clientes pueden reservar desde el Portal Cliente.</p>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {todayAppointments.map((slot) => (
-                    <div
-                      key={slot.id}
-                      className={`p-4 rounded-xl border flex items-center justify-between transition-all duration-300 ${
-                        slot.status === 'pending'
-                          ? 'bg-yellow-500/[0.04] border-yellow-500/20'
-                          : 'bg-[#0f172a]/60 border-white/5'
-                      }`}
-                    >
-                      <div className="flex items-center gap-4">
-                        <div className="font-mono text-sm font-bold text-slate-400 w-16">
-                          {slot.time}
-                        </div>
-                        <div className="h-8 w-[1px] bg-white/10"></div>
-                        <div>
-                          <p className="text-sm font-semibold text-white">
-                            {slot.client}
-                          </p>
-                          <p className="text-[10px] text-slate-500">
-                            {slot.service}
-                          </p>
-                          <div className="flex flex-wrap gap-2 mt-1">
-                            <span className={`text-[9px] font-mono uppercase px-2 py-0.5 rounded font-bold tracking-wider ${
-                              slot.status === 'pending'
-                                ? 'bg-yellow-500/10 text-yellow-400 border border-yellow-500/20'
-                                : 'bg-green-500/10 text-green-400 border border-green-500/20'
-                            }`}>
-                              {slot.status === 'pending' ? 'Pendiente' : 'Confirmada'}
-                            </span>
-                            {slot.source && (
-                              <span className="text-[9px] font-mono uppercase text-slate-500 bg-slate-800/50 px-2 py-0.5 rounded border border-slate-700/50">
-                                {slot.source === 'whatsapp' ? 'WhatsApp' : slot.source === 'walk-in' ? 'Presencial' : 'Sistema'}
-                              </span>
-                            )}
-                            {slot.phone && (
-                              <span className="text-[9px] font-mono text-slate-500">
-                                {slot.phone}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                      <div className="flex items-start gap-2 shrink-0">
-                        {slot.status === 'pending' ? (
-                          <>
-                            <button
-                              onClick={() => handleAcceptAppointment(slot)}
-                              className="text-[9px] font-mono uppercase px-3 py-2 rounded-lg border font-bold tracking-wider transition-all cursor-pointer bg-green-500/10 text-green-400 border-green-500/20 hover:bg-green-500/20"
-                            >
-                              Aceptar
-                            </button>
-                            <button
-                              onClick={() => handleRejectAppointment(slot)}
-                              className="text-[9px] font-mono uppercase px-3 py-2 rounded-lg border font-bold tracking-wider transition-all cursor-pointer bg-red-500/10 text-red-400 border-red-500/20 hover:bg-red-500/20"
-                            >
-                              Rechazar
-                            </button>
-                          </>
-                        ) : (
-                          <button
-                            onClick={() => handleSendReminder(slot)}
-                            className="text-[9px] font-mono uppercase px-3 py-2 rounded-lg border font-bold tracking-wider transition-all cursor-pointer bg-cyan-500/10 text-cyan-400 border-cyan-500/20 hover:bg-cyan-500/20"
-                          >
-                            Recordar
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
+              {renderTodayAppointments()}
             </section>
-            </>
+            </motion.div>
             )}
 
             {adminSubTab === 'turnos' && (
-            <>
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            <motion.div
+              key="turnos"
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -12 }}
+              transition={{ duration: 0.25 }}
+              className="space-y-6"
+            >
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-start">
 
               {/* Card 2: Appointments */}
               <div className="lg:col-span-6 glass-panel p-6 rounded-2xl border-l-4 border-[#818cf8] flex flex-col justify-between space-y-4 shadow-[0_0_15px_rgba(129,140,248,0.1)]">
@@ -1803,10 +1826,17 @@ export default function App() {
                 </div>
               </div>
             </div>
-            </>
+            </motion.div>
             )}
 
             {adminSubTab === 'servicios' && (
+            <motion.div
+              key="servicios"
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -12 }}
+              transition={{ duration: 0.25 }}
+            >
             <section className="glass-panel p-6 rounded-3xl border border-cyan-500/10 bg-[#020617]/80">
               <div className="flex flex-col lg:flex-row justify-between gap-4 mb-6 items-start lg:items-center">
                 <div>
@@ -1877,37 +1907,71 @@ export default function App() {
                 ))}
               </div>
             </section>
+            </motion.div>
             )}
 
             {adminSubTab === 'products' && (
+              <motion.div
+                key="products"
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -12 }}
+                transition={{ duration: 0.25 }}
+              >
               <div className="glass-panel p-6 rounded-3xl border border-cyan-500/10 bg-[#020617]/80">
                 <AdminProducts />
               </div>
+              </motion.div>
             )}
 
             {adminSubTab === 'cases' && (
+              <motion.div
+                key="cases"
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -12 }}
+                transition={{ duration: 0.25 }}
+              >
               <div className="glass-panel p-6 rounded-3xl border border-cyan-500/10 bg-[#020617]/80">
                 <AdminCases />
               </div>
+              </motion.div>
             )}
 
             {adminSubTab === 'accounting' && (
+              <motion.div
+                key="accounting"
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -12 }}
+                transition={{ duration: 0.25 }}
+              >
               <div className="glass-panel p-6 rounded-3xl border border-cyan-500/10 bg-[#020617]/80">
                 <AdminAccounting />
               </div>
+              </motion.div>
             )}
+            </AnimatePresence>
           </div>
         )}
       </main>
 
-      {/* Floating Walk-in FAB (Visible ONLY for Barber Admin on mobile/desktop, or as a helpful toggle) */}
+      {/* Walk-in FAB: toggle barber atención presencial */}
       {activeTab === 'admin' && (
         <button
           onClick={handleRegisterWalkIn}
-          className="fixed bottom-24 md:bottom-8 right-6 w-14 h-14 bg-cyan-400 text-slate-950 rounded-full shadow-[0_8px_30px_rgba(56,189,248,0.35)] flex items-center justify-center active:scale-90 hover:scale-105 transition-all z-50 duration-300 cursor-pointer"
-          title="Registrar llegada rápida"
+          className={`fixed bottom-24 md:bottom-8 right-6 w-14 h-14 rounded-full flex items-center justify-center active:scale-90 hover:scale-105 transition-all z-50 duration-300 cursor-pointer shadow-[0_8px_30px_rgba(56,189,248,0.35)] ${
+            barberStatus === 'ocupado'
+              ? 'bg-rose-500 shadow-[0_8px_30px_rgba(239,68,68,0.35)]'
+              : 'bg-cyan-400'
+          }`}
+          title={barberStatus === 'ocupado' ? 'Finalizar atención' : 'Iniciar atención presencial'}
         >
-          <Plus className="w-6 h-6 text-slate-950 font-extrabold" />
+          {barberStatus === 'ocupado' ? (
+            <X className="w-6 h-6 text-white font-extrabold" />
+          ) : (
+            <Plus className="w-6 h-6 text-slate-950 font-extrabold" />
+          )}
         </button>
       )}
 

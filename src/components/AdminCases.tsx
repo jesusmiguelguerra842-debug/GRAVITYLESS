@@ -317,9 +317,10 @@ export default function AdminCases() {
                   </button>
                   <button
                     onClick={() => handleDelete(cc.id)}
-                    className="text-xs text-slate-400 hover:text-rose-400 transition-colors px-3 py-1.5 rounded-lg border border-transparent hover:border-rose-500/20"
+                    className="text-xs text-slate-400 hover:text-rose-400 transition-colors px-3 py-1.5 rounded-lg border border-transparent hover:border-rose-500/20 flex items-center gap-1.5"
                   >
-                    <Trash2 className="w-4 h-4" />
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">Eliminar</span>
                   </button>
                 </div>
               </div>
