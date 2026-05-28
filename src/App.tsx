@@ -409,8 +409,12 @@ export default function App() {
   };
 
   const handleSendReminder = (slot: BookingSlot) => {
-    const message = `Recordatorio: ${slot.client}, tienes una cita en Barbería SARIAS hoy a las ${slot.time} para ${slot.service}. ¡Te esperamos!`;
-    sendWhatsApp(slot.phone || '', message);
+    const clientMsg = `Recordatorio: ${slot.client}, tienes una cita en Barbería SARIAS hoy a las ${slot.time} para ${slot.service}. ¡Te esperamos!`;
+    sendWhatsApp(slot.phone || '', clientMsg);
+
+    const barberMsg = `Recordatorio enviado a ${slot.client} para ${slot.service} a las ${slot.time}. Reconfirma la cita desde el panel.`;
+    sendWhatsApp(WHATSAPP_BARBER, barberMsg);
+
     showToast(`Recordatorio enviado a ${slot.client}.`);
   };
 
@@ -461,7 +465,14 @@ export default function App() {
 
           if (diff === 30 && !sentReminders.current.has(slot.id)) {
             sentReminders.current.add(slot.id);
-            showToast(`Recordatorio: ${slot.client} tiene cita a las ${slot.time}`);
+
+            const clientMsg = `Recordatorio: ${slot.client}, tienes una cita en Barbería SARIAS hoy a las ${slot.time} para ${slot.service}. ¡Te esperamos!`;
+            sendWhatsApp(slot.phone, clientMsg);
+
+            const barberMsg = `Recordatorio automático: ${slot.client} tiene cita a las ${slot.time} para ${slot.service}. Reconfirma desde el panel.`;
+            sendWhatsApp(WHATSAPP_BARBER, barberMsg);
+
+            showToast(`Recordatorio enviado a ${slot.client}.`);
             if (Notification.permission === 'granted') {
               new Notification('Barbería SARIAS - Recordatorio', {
                 body: `${slot.client} tiene cita a las ${slot.time} para ${slot.service}`,
