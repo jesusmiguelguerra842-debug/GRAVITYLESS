@@ -83,10 +83,14 @@ export default memo(function AdminAccounting() {
   };
 
   const handleDelete = async (id: string) => {
-    await deleteAccounting(id);
-    const updated = await getAccounting();
-    setRecords(updated);
-    setDeleteConfirm(null);
+    try {
+      await deleteAccounting(id);
+      const updated = await getAccounting();
+      setRecords(updated);
+      setDeleteConfirm(null);
+    } catch {
+      setError('Error al eliminar. Intenta de nuevo.');
+    }
   };
 
   const handleDownloadExcel = () => {
@@ -120,6 +124,11 @@ export default memo(function AdminAccounting() {
 
   return (
     <section className="glass-panel p-6 rounded-3xl border border-cyan-500/10 bg-[#020617]/80">
+      {error && !showForm && (
+        <div className="mb-4 px-4 py-3 rounded-xl bg-red-500/10 border border-red-500/20">
+          <p className="text-xs text-red-400 font-semibold">{error}</p>
+        </div>
+      )}
       {/* Header */}
       <div className="flex flex-col lg:flex-row justify-between gap-4 mb-8 items-start lg:items-center">
         <div>

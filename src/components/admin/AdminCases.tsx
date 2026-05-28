@@ -104,9 +104,13 @@ const AdminCases = React.memo(function AdminCases() {
   }
 
   async function handleDelete(id: string) {
-    if (!window.confirm('¿Eliminar este caso de cliente?')) return;
-    await deleteCase(id);
-    await loadCases();
+    if (!window.confirm('¿Eliminar este caso de cliente permanentemente?')) return;
+    try {
+      await deleteCase(id);
+      await loadCases();
+    } catch {
+      setError('Error al eliminar. Intenta de nuevo.');
+    }
   }
 
   async function toggleFeatured(cc: ClientCase) {
@@ -116,6 +120,11 @@ const AdminCases = React.memo(function AdminCases() {
 
   return (
     <section className="glass-panel p-6 rounded-3xl border border-cyan-500/10 bg-[#020617]/80">
+      {error && !showForm && (
+        <div className="mb-4 px-4 py-3 rounded-xl bg-red-500/10 border border-red-500/20">
+          <p className="text-xs text-red-400 font-semibold">{error}</p>
+        </div>
+      )}
       <div className="flex flex-col lg:flex-row justify-between gap-4 mb-6 items-start lg:items-center">
         <div>
           <span className="text-[10px] uppercase tracking-[0.35em] text-cyan-400 font-bold font-mono block mb-2">
