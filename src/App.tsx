@@ -27,7 +27,7 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { PREMIUM_SERVICES, CALENDAR_DAYS, INITIAL_REVENUE_DATA, INITIAL_SERVICE_DISTRIBUTION, INITIAL_BOOKING_SLOTS } from './data';
+import { PREMIUM_SERVICES, getCalendarDays, getInitialSlots, DATA_VERSION } from './data';
 import { BookingSlot, Product, ClientCase, AccountingRecord } from './types';
 import AdminProducts from './components/AdminProducts';
 import AdminCases from './components/AdminCases';
@@ -35,6 +35,22 @@ import AdminAccounting from './components/AdminAccounting';
 import ClientCases from './components/ClientCases';
 
 export default function App() {
+  // Reset stale localStorage data when version changes
+  const [calendarDays] = useState(() => {
+    const storedVersion = localStorage.getItem('barberia_data_version');
+    if (storedVersion !== DATA_VERSION) {
+      const keysToKeep = ['barberia_data_version'];
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key && !keysToKeep.includes(key)) {
+          localStorage.removeItem(key);
+        }
+      }
+      localStorage.setItem('barberia_data_version', DATA_VERSION);
+    }
+    return getCalendarDays();
+  });
+
   // Navigation & Viewport State
   // "client" (Public Portal & Booking) or "admin" (Barber Dashboard)
   const [activeTab, setActiveTab] = useState<'client' | 'admin'>('client');
@@ -43,7 +59,7 @@ export default function App() {
   // Core Interactive Booking State
   const [bookingSlots, setBookingSlots] = useState<BookingSlot[]>(() => {
     const saved = localStorage.getItem('gentry_slots');
-    return saved ? JSON.parse(saved) : INITIAL_BOOKING_SLOTS;
+    return saved ? JSON.parse(saved) : getInitialSlots(calendarDays);
   });
 
   const [services, setServices] = useState<any[]>(() => {
@@ -81,10 +97,7 @@ export default function App() {
 
   // Selected Day & Slot state for Client form
   const [selectedDayNum, setSelectedDayNum] = useState<string>(() => {
-    const today = new Date();
-    const weekdayIndex = (today.getDay() + 6) % 7; // Convert Sunday=0 to Monday-based index
-    const defaultDay = CALENDAR_DAYS[weekdayIndex];
-    return defaultDay?.dayNum || CALENDAR_DAYS[0].dayNum;
+    return calendarDays[0]?.dayNum || '';
   });
   const [currentTime, setCurrentTime] = useState<Date>(new Date());
   const [activeClientSlot, setActiveClientSlot] = useState<BookingSlot | null>(null);
@@ -163,8 +176,8 @@ export default function App() {
 
   // Switch to selected date and update view
   const currentDayLabel = useMemo(() => {
-    return CALENDAR_DAYS.find((d) => d.dayNum === selectedDayNum)?.fullDate || '';
-  }, [selectedDayNum]);
+    return calendarDays.find((d) => d.dayNum === selectedDayNum)?.fullDate || '';
+  }, [selectedDayNum, calendarDays]);
 
   // Read filtered slots for the selected calendar day
   const filteredSlots = useMemo(() => {
@@ -172,14 +185,12 @@ export default function App() {
   }, [bookingSlots, selectedDayNum]);
 
   const todayDayNum = useMemo(() => {
-    const today = new Date();
-    const weekdayIndex = (today.getDay() + 6) % 7;
-    return CALENDAR_DAYS[weekdayIndex]?.dayNum || '17';
-  }, []);
+    return calendarDays[0]?.dayNum || '';
+  }, [calendarDays]);
 
   const todayDayLabel = useMemo(() => {
-    return CALENDAR_DAYS.find((d) => d.dayNum === todayDayNum)?.fullDate || '';
-  }, [todayDayNum]);
+    return calendarDays.find((d) => d.dayNum === todayDayNum)?.fullDate || '';
+  }, [todayDayNum, calendarDays]);
 
   const todayAppointments = useMemo(() => {
     return bookingSlots
@@ -189,64 +200,35 @@ export default function App() {
 
   // Compute Metrics dynamically based on state
   const { netBalance, appointmentsCount, cutsCount, beardsCount, comboCount } = useMemo(() => {
-    // Standard starting amounts
-    let baseBalance = 12450;
-    let baseAppointments = 184;
+    const occupied = bookingSlots.filter((slot) => slot.status === 'occupied');
+    const pending = bookingSlots.filter((slot) => slot.status === 'pending');
 
-    // Filter booked slots in the state that are not from the initial file
-    const customBookings = bookingSlots.filter((slot) => slot.status === 'occupied');
-    const initialBookedCount = INITIAL_BOOKING_SLOTS.filter((slot) => slot.status === 'occupied').length;
-    const addedBookingsCount = customBookings.length - initialBookedCount;
+    let balance = 0;
+    let cuts = 0;
+    let beards = 0;
+    let combos = 0;
 
-    // Add value of new bookings
-    let dynamicBalance = baseBalance;
-    let dynamicAppointments = baseAppointments;
+    [...occupied, ...pending].forEach((slot) => {
+      const service = services.find((s) => slot.service.includes(s.name));
+      if (service) balance += service.price;
 
-    if (addedBookingsCount > 0) {
-      dynamicAppointments += addedBookingsCount;
-      // Calculate revenue added
-      customBookings.forEach((slot) => {
-        // Find if this was created dynamically (i.e. not in original set or overwritten)
-        const inOriginal = INITIAL_BOOKING_SLOTS.find(
-          (orig) => orig.id === slot.id && orig.status === 'occupied'
-        );
-        if (!inOriginal) {
-          const servicePrice =
-            services.find((s) => s.name === slot.service || slot.service.includes(s.name))?.price || 25;
-          dynamicBalance += servicePrice;
-        }
-      });
-    }
-
-    // Compute service distribution breakdown
-    let cuts = 101;
-    let beards = 46;
-    let combos = 37;
-
-    customBookings.forEach((b) => {
-      // If booking is custom-made (name doesn't match original booked ones)
-      const isOriginal = INITIAL_BOOKING_SLOTS.some(
-        (orig) => orig.id === b.id && orig.status === 'occupied' && orig.client === b.client
-      );
-      if (!isOriginal) {
-        if (b.service.includes('Haircut') || b.service.includes('Corte')) {
-          cuts += 1;
-        } else if (b.service.includes('Beard') || b.service.includes('Barba')) {
-          beards += 1;
-        } else {
-          combos += 1;
-        }
+      if (slot.service.includes('Corte')) {
+        cuts += 1;
+      } else if (slot.service.includes('Barba')) {
+        beards += 1;
+      } else {
+        combos += 1;
       }
     });
 
     return {
-      netBalance: dynamicBalance,
-      appointmentsCount: dynamicAppointments,
+      netBalance: balance,
+      appointmentsCount: occupied.length + pending.length,
       cutsCount: cuts,
       beardsCount: beards,
       comboCount: combos,
     };
-  }, [bookingSlots]);
+  }, [bookingSlots, services]);
 
   // Top Performer computation
   const beardPercentage = useMemo(() => {
@@ -853,7 +835,7 @@ export default function App() {
 
                             {/* Standard 7 Day horizontal strip */}
                             <div className="grid grid-cols-7 gap-2 text-center bg-[#020617] p-2.5 rounded-2xl border border-cyan-500/20">
-                              {CALENDAR_DAYS.map((day) => {
+                              {calendarDays.map((day) => {
                                 const isActive = selectedDayNum === day.dayNum;
                                 return (
                                   <button
@@ -1390,7 +1372,7 @@ export default function App() {
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
 
               {/* Card 2: Appointments */}
-              <div className="glass-panel p-6 rounded-2xl border-l-4 border-[#818cf8] flex flex-col justify-between space-y-4 shadow-[0_0_15px_rgba(129,140,248,0.1)]">
+              <div className="lg:col-span-6 glass-panel p-6 rounded-2xl border-l-4 border-[#818cf8] flex flex-col justify-between space-y-4 shadow-[0_0_15px_rgba(129,140,248,0.1)]">
                 <div>
                   <div className="flex justify-between items-center mb-1">
                     <span className="text-[10px] font-mono tracking-widest uppercase font-extrabold text-slate-500">
@@ -1410,7 +1392,7 @@ export default function App() {
               </div>
 
               {/* Card 3: Expenses */}
-              <div className="glass-panel p-6 rounded-2xl border-l-4 border-red-500 flex flex-col justify-between space-y-4">
+              <div className="lg:col-span-6 glass-panel p-6 rounded-2xl border-l-4 border-red-500 flex flex-col justify-between space-y-4">
                 <div>
                   <div className="flex justify-between items-center mb-1">
                     <span className="text-[10px] font-mono tracking-widest uppercase font-extrabold text-slate-500">
@@ -1446,7 +1428,7 @@ export default function App() {
 
                 {/* Day selector carousel specifically for dashboard view */}
                 <div className="flex gap-1.5 overflow-x-auto pb-4 mb-4 border-b border-[#38bdf8]/15 custom-scrollbar shrink-0">
-                  {CALENDAR_DAYS.map((day) => {
+                  {calendarDays.map((day) => {
                     const isSel = selectedDayNum === day.dayNum;
                     return (
                       <button

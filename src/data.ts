@@ -5,6 +5,52 @@
 
 import { BookingSlot, RevenueData, ServiceDistribution } from './types';
 
+export const DATA_VERSION = '1';
+
+export interface CalendarDay {
+  label: string;
+  dayNum: string;
+  fullDate: string;
+}
+
+export function getCalendarDays(): CalendarDay[] {
+  const today = new Date();
+  const days: CalendarDay[] = [];
+  const dayLabels = ['D', 'L', 'M', 'X', 'J', 'V', 'S'];
+
+  for (let i = 0; i < 7; i++) {
+    const date = new Date(today);
+    date.setDate(today.getDate() + i);
+    const dayNum = date.getDate().toString();
+    const label = dayLabels[date.getDay()];
+    const fullDate = date.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
+    const capitalized = fullDate.charAt(0).toUpperCase() + fullDate.slice(1);
+    days.push({ label, dayNum, fullDate: capitalized });
+  }
+
+  return days;
+}
+
+export function getInitialSlots(calendarDays: CalendarDay[]): BookingSlot[] {
+  const timeSlots = ['09:00 AM', '10:00 AM', '11:00 AM', '12:00 PM', '02:00 PM', '03:00 PM', '04:00 PM', '05:00 PM'];
+  const slots: BookingSlot[] = [];
+
+  calendarDays.forEach((day) => {
+    timeSlots.forEach((time) => {
+      slots.push({
+        id: `${day.dayNum}-${time.replace(/[\s:]/g, '')}`,
+        time,
+        status: 'available' as const,
+        client: '',
+        service: '',
+        date: day.dayNum,
+      });
+    });
+  });
+
+  return slots;
+}
+
 export const PREMIUM_SERVICES = [
   {
     id: 'haircut',
