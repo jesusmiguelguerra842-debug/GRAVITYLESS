@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   Scissors,
   User,
@@ -124,6 +124,12 @@ export default function App() {
   useEffect(() => {
     const interval = setInterval(() => setCurrentTime(new Date()), 60000);
     return () => clearInterval(interval);
+  }, []);
+
+  useEffect(() => {
+    if ('Notification' in window && Notification.permission === 'default') {
+      Notification.requestPermission();
+    }
   }, []);
 
   const handleRequestAdminPanel = () => {
@@ -373,6 +379,41 @@ export default function App() {
     showToast('Solicitud enviada por WhatsApp. Revisa el panel de barbería.');
   };
 
+  const WHATSAPP_BARBER = '34123456789';
+
+  const sendWhatsApp = (phone: string, message: string) => {
+    if (!phone) return;
+    const cleanPhone = phone.replace(/[\s+\-()]/g, '');
+    const url = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`;
+    window.open(url, '_blank');
+  };
+
+  const handleAcceptAppointment = (slot: BookingSlot) => {
+    setBookingSlots((prev) =>
+      prev.map((s) => (s.id === slot.id ? { ...s, status: 'occupied' } : s))
+    );
+    const message = `¡Hola ${slot.client}! Tu cita para ${slot.service} hoy a las ${slot.time} ha sido CONFIRMADA. Te esperamos en Barbería SARIAS.`;
+    sendWhatsApp(slot.phone || '', message);
+    showToast(`Cita de ${slot.client} confirmada.`);
+  };
+
+  const handleRejectAppointment = (slot: BookingSlot) => {
+    setBookingSlots((prev) =>
+      prev.map((s) =>
+        s.id === slot.id ? { ...s, status: 'available', client: '', service: '', phone: '', source: undefined } : s
+      )
+    );
+    const message = `Lo sentimos ${slot.client}. Tu cita para ${slot.service} a las ${slot.time} ha sido RECHAZADA. Contáctanos para reagendar.`;
+    sendWhatsApp(slot.phone || '', message);
+    showToast(`Cita de ${slot.client} rechazada.`);
+  };
+
+  const handleSendReminder = (slot: BookingSlot) => {
+    const message = `Recordatorio: ${slot.client}, tienes una cita en Barbería SARIAS hoy a las ${slot.time} para ${slot.service}. ¡Te esperamos!`;
+    sendWhatsApp(slot.phone || '', message);
+    showToast(`Recordatorio enviado a ${slot.client}.`);
+  };
+
   const handleServiceFieldChange = (serviceId: string, field: string, value: string | number) => {
     setServices((prev) =>
       prev.map((service) => (service.id === serviceId ? { ...service, [field]: value } : service))
@@ -398,6 +439,41 @@ export default function App() {
   const handleRemoveService = (serviceId: string) => {
     setServices((prev) => prev.filter((service) => service.id !== serviceId));
   };
+
+  // Auto-reminder: check every 60s for appointments within 30 min
+  const sentReminders = useRef(new Set<string>());
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      const now = new Date();
+      const currentHour = now.getHours();
+      const currentMin = now.getMinutes();
+      const nowTotal = currentHour * 60 + currentMin;
+
+      bookingSlots.forEach((slot) => {
+        if (slot.status === 'occupied' && slot.date === todayDayNum && slot.phone) {
+          const [time, period] = slot.time.split(' ');
+          let [h, m] = time.split(':').map(Number);
+          if (period === 'PM' && h !== 12) h += 12;
+          if (period === 'AM' && h === 12) h = 0;
+          const slotTotal = h * 60 + m;
+          const diff = slotTotal - nowTotal;
+
+          if (diff === 30 && !sentReminders.current.has(slot.id)) {
+            sentReminders.current.add(slot.id);
+            showToast(`Recordatorio: ${slot.client} tiene cita a las ${slot.time}`);
+            if (Notification.permission === 'granted') {
+              new Notification('Barbería SARIAS - Recordatorio', {
+                body: `${slot.client} tiene cita a las ${slot.time} para ${slot.service}`,
+              });
+            }
+          }
+        }
+      });
+    }, 60000);
+
+    return () => clearInterval(interval);
+  }, [bookingSlots, todayDayNum]);
 
   // Scroll smoothly to appointment section
   const scrollToBooking = () => {
@@ -1349,16 +1425,31 @@ export default function App() {
                           </div>
                         </div>
                       </div>
-                      <button
-                        onClick={() => handleToggleAdminSlot(slot.id)}
-                        className={`text-[9px] font-mono uppercase px-3 py-2 rounded-lg border font-bold tracking-wider transition-all cursor-pointer shrink-0 ${
-                          slot.status === 'pending'
-                            ? 'bg-yellow-500/10 text-yellow-400 border-yellow-500/20 hover:bg-yellow-500/20'
-                            : 'bg-indigo-500/10 text-[#818cf8] border-[#818cf8]/20 hover:bg-indigo-500/20'
-                        }`}
-                      >
-                        {slot.status === 'pending' ? 'Confirmar' : 'Liberar'}
-                      </button>
+                      <div className="flex items-start gap-2 shrink-0">
+                        {slot.status === 'pending' ? (
+                          <>
+                            <button
+                              onClick={() => handleAcceptAppointment(slot)}
+                              className="text-[9px] font-mono uppercase px-3 py-2 rounded-lg border font-bold tracking-wider transition-all cursor-pointer bg-green-500/10 text-green-400 border-green-500/20 hover:bg-green-500/20"
+                            >
+                              Aceptar
+                            </button>
+                            <button
+                              onClick={() => handleRejectAppointment(slot)}
+                              className="text-[9px] font-mono uppercase px-3 py-2 rounded-lg border font-bold tracking-wider transition-all cursor-pointer bg-red-500/10 text-red-400 border-red-500/20 hover:bg-red-500/20"
+                            >
+                              Rechazar
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            onClick={() => handleSendReminder(slot)}
+                            className="text-[9px] font-mono uppercase px-3 py-2 rounded-lg border font-bold tracking-wider transition-all cursor-pointer bg-cyan-500/10 text-cyan-400 border-cyan-500/20 hover:bg-cyan-500/20"
+                          >
+                            Recordar
+                          </button>
+                        )}
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -1404,7 +1495,7 @@ export default function App() {
                     </span>
                   </div>
                   <h3 className="font-serif text-3.5xl md:text-4xl font-extrabold text-white tracking-tight">
-                    $3,120.00
+                    $0.00
                   </h3>
                 </div>
                 <p className="text-[11px] text-slate-550 font-semibold font-mono uppercase tracking-wider">
