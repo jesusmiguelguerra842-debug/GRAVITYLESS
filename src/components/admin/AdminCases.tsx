@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Image, Plus, Trash2, Star, StarOff, Upload, X } from 'lucide-react';
-import { ClientCase } from '../types';
-import { getCases, saveCase, deleteCase } from '../services/db';
+import { ClientCase } from '../../types';
+import { getCases, saveCase, deleteCase } from '../../services/db';
 
 const AdminCases = React.memo(function AdminCases() {
   const [cases, setCases] = useState<ClientCase[]>([]);
@@ -9,6 +9,8 @@ const AdminCases = React.memo(function AdminCases() {
   const [editingCase, setEditingCase] = useState<ClientCase | null>(null);
   const [beforeDataUrl, setBeforeDataUrl] = useState<string>('');
   const [afterDataUrl, setAfterDataUrl] = useState<string>('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
 
   const beforeInputRef = useRef<HTMLInputElement>(null);
   const afterInputRef = useRef<HTMLInputElement>(null);
@@ -56,6 +58,7 @@ const AdminCases = React.memo(function AdminCases() {
     setAfterDataUrl('');
     setEditingCase(null);
     setShowForm(false);
+    setError('');
   }
 
   function openEdit(cc: ClientCase) {
@@ -69,24 +72,35 @@ const AdminCases = React.memo(function AdminCases() {
     setAfterDataUrl(cc.afterImage || '');
     setEditingCase(cc);
     setShowForm(true);
+    setError('');
   }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const now = new Date().toISOString();
-    const payload: ClientCase = {
-      id: editingCase?.id || `case-${Date.now()}`,
-      clientName: form.clientName,
-      service: form.service,
-      description: form.description,
-      beforeImage: beforeDataUrl || undefined,
-      afterImage: afterDataUrl || undefined,
-      date: editingCase?.date || now,
-      featured: form.featured,
-    };
-    await saveCase(payload);
-    resetForm();
-    await loadCases();
+    if (!form.clientName.trim()) { setError('El nombre del cliente es obligatorio'); return; }
+    if (!form.service.trim()) { setError('El servicio es obligatorio'); return; }
+    setSaving(true);
+    setError('');
+    try {
+      const now = new Date().toISOString();
+      const payload: ClientCase = {
+        id: editingCase?.id || `case-${Date.now()}`,
+        clientName: form.clientName,
+        service: form.service,
+        description: form.description,
+        beforeImage: beforeDataUrl || undefined,
+        afterImage: afterDataUrl || undefined,
+        date: editingCase?.date || now,
+        featured: form.featured,
+      };
+      await saveCase(payload);
+      resetForm();
+      await loadCases();
+    } catch {
+      setError('Error al guardar. Intenta de nuevo.');
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function handleDelete(id: string) {
@@ -113,7 +127,7 @@ const AdminCases = React.memo(function AdminCases() {
           </p>
         </div>
         <button
-          onClick={() => { resetForm(); setShowForm(true); }}
+          onClick={() => { resetForm(); setShowForm(true); setError(''); }}
           className="bg-[#38bdf8] hover:bg-[#22c3f1] text-[#020617] font-bold text-xs px-4 py-3 rounded-full uppercase tracking-wider shadow-lg shadow-[#38bdf8]/15 flex items-center gap-2"
         >
           <Plus className="w-4 h-4" />
@@ -246,12 +260,15 @@ const AdminCases = React.memo(function AdminCases() {
             <span className="text-xs text-slate-400">Destacar este caso en la galería</span>
           </label>
 
+          {error && <p className="text-xs text-red-400 font-semibold">{error}</p>}
+
           <div className="flex gap-3 pt-2">
             <button
               type="submit"
-              className="bg-[#38bdf8] hover:bg-[#22c3f1] text-[#020617] font-bold text-xs px-6 py-3 rounded-full uppercase tracking-wider shadow-lg shadow-[#38bdf8]/15"
+              disabled={saving}
+              className="bg-[#38bdf8] hover:bg-[#22c3f1] disabled:opacity-50 disabled:cursor-not-allowed text-[#020617] font-bold text-xs px-6 py-3 rounded-full uppercase tracking-wider shadow-lg shadow-[#38bdf8]/15"
             >
-              {editingCase ? 'Guardar cambios' : 'Crear caso'}
+              {saving ? 'Guardando...' : (editingCase ? 'Guardar cambios' : 'Crear caso')}
             </button>
             <button
               type="button"

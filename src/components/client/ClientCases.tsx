@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react';
 import { Image, ChevronLeft, ChevronRight, Star, Calendar, User } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { ClientCase } from '../types';
-import { getCases } from '../services/db';
+import { ClientCase } from '../../types';
+import { getCases } from '../../services/db';
 
 export default function ClientCases() {
   const [cases, setCases] = useState<ClientCase[]>([]);

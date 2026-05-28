@@ -11,13 +11,11 @@ import {
   TrendingUp,
   TrendingDown,
   Clock,
-  GlassWater,
   CheckCircle,
   Phone,
   ArrowLeft,
   Award,
   Shield,
-  Star,
   Plus,
   Menu,
   Coffee,
@@ -28,104 +26,43 @@ import {
   X,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { PREMIUM_SERVICES, getCalendarDays, getInitialSlots, DATA_VERSION } from './data';
-import { BookingSlot, Product, ClientCase, AccountingRecord } from './types';
-import AdminProducts from './components/AdminProducts';
-import AdminCases from './components/AdminCases';
-import AdminAccounting from './components/AdminAccounting';
-import ClientCases from './components/ClientCases';
+import { useToast } from './context/ToastContext';
+import { useBarber } from './context/BarberContext';
+import { useBooking } from './context/BookingContext';
+import { type BookingSlot } from './types';
+import AdminProducts from './components/admin/AdminProducts';
+import AdminCases from './components/admin/AdminCases';
+import AdminAccounting from './components/admin/AdminAccounting';
+import ClientCases from './components/client/ClientCases';
+import StatsDashboard from './components/StatsDashboard';
 
 export default function App() {
-  // Reset stale localStorage data when version changes
-  const [calendarDays] = useState(() => {
-    const storedVersion = localStorage.getItem('barberia_data_version');
-    if (storedVersion !== DATA_VERSION) {
-      const keysToKeep = ['barberia_data_version'];
-      for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i);
-        if (key && !keysToKeep.includes(key)) {
-          localStorage.removeItem(key);
-        }
-      }
-      localStorage.setItem('barberia_data_version', DATA_VERSION);
-    }
-    return getCalendarDays();
-  });
+  const { showToast } = useToast();
+  const { barberStatus, toggleBarberStatus } = useBarber();
+  const {
+    calendarDays,
+    bookingSlots, setBookingSlots,
+    services, setServices,
+    selectedService, setSelectedService,
+    selectedDayNum, setSelectedDayNum,
+    currentTimeLabel,
+    todayDayNum, todayDayLabel, currentDayLabel,
+    filteredSlots, todayAppointments,
+    clientName, setClientName,
+    clientPhone, setClientPhone,
+    activeClientSlot, setActiveClientSlot,
+    bookingStep, setBookingStep,
+    sendWhatsApp,
+  } = useBooking();
 
-  // Navigation & Viewport State
-  // "client" (Public Portal & Booking) or "admin" (Barber Dashboard)
   const [activeTab, setActiveTab] = useState<'client' | 'admin'>('client');
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-
-  // Core Interactive Booking State
-  const [bookingSlots, setBookingSlots] = useState<BookingSlot[]>(() => {
-    const saved = localStorage.getItem('gentry_slots');
-    return saved ? JSON.parse(saved) : getInitialSlots(calendarDays);
-  });
-
-  const [services, setServices] = useState<any[]>(() => {
-    const saved = localStorage.getItem('barberia_services');
-    return saved ? JSON.parse(saved) : PREMIUM_SERVICES;
-  });
-  const [selectedService, setSelectedService] = useState<any>(() => {
-    const saved = localStorage.getItem('selected_service');
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      return parsed;
-    }
-    return PREMIUM_SERVICES[0];
-  });
-
-  // Persist state in localStorage
-  useEffect(() => {
-    localStorage.setItem('gentry_slots', JSON.stringify(bookingSlots));
-  }, [bookingSlots]);
-
-  useEffect(() => {
-    localStorage.setItem('barberia_services', JSON.stringify(services));
-  }, [services]);
-
-  useEffect(() => {
-    localStorage.setItem('selected_service', JSON.stringify(selectedService));
-  }, [selectedService]);
-
-  useEffect(() => {
-    const matchedService = services.find((service) => service.id === selectedService?.id);
-    if (!matchedService) {
-      setSelectedService(services[0] || selectedService);
-    }
-  }, [services, selectedService]);
-
-  // Selected Day & Slot state for Client form
-  const [selectedDayNum, setSelectedDayNum] = useState<string>(() => {
-    return calendarDays[0]?.dayNum || '';
-  });
-  const [currentTime, setCurrentTime] = useState<Date>(new Date());
-  const [activeClientSlot, setActiveClientSlot] = useState<BookingSlot | null>(null);
-  const [bookingStep, setBookingStep] = useState<1 | 2 | 3>(1);
-
-  // Form fields
-  const [clientName, setClientName] = useState('');
-  const [clientPhone, setClientPhone] = useState('');
   const [isAdminAuthenticated, setIsAdminAuthenticated] = useState(false);
   const [adminPinInput, setAdminPinInput] = useState('');
   const [adminAccessRequested, setAdminAccessRequested] = useState(false);
   const [adminAccessError, setAdminAccessError] = useState<string | null>(null);
   const ADMIN_PIN = '1234';
-  const [barberStatus, setBarberStatus] = useState<'disponible' | 'ocupado'>(() => {
-    const saved = localStorage.getItem('barberia_status');
-    return (saved === 'disponible' || saved === 'ocupado') ? saved : 'disponible';
-  });
   const [adminSubTab, setAdminSubTab] = useState<'dashboard' | 'turnos' | 'servicios' | 'products' | 'cases' | 'accounting'>('dashboard');
-
-  useEffect(() => {
-    localStorage.setItem('barberia_status', barberStatus);
-  }, [barberStatus]);
-
-  useEffect(() => {
-    const interval = setInterval(() => setCurrentTime(new Date()), 60000);
-    return () => clearInterval(interval);
-  }, []);
 
   useEffect(() => {
     if ('Notification' in window && Notification.permission === 'default') {
@@ -139,14 +76,12 @@ export default function App() {
       setActiveTab('admin');
       return;
     }
-
     setAdminAccessRequested(true);
     setAdminAccessError(null);
   };
 
   const handleConfirmAdminPin = (e: React.FormEvent) => {
     e.preventDefault();
-
     if (adminPinInput.trim() === ADMIN_PIN) {
       setIsAdminAuthenticated(true);
       setAdminAccessRequested(false);
@@ -156,7 +91,6 @@ export default function App() {
       showToast('PIN correcto. Bienvenido al panel de barbería.');
       return;
     }
-
     setAdminAccessError('PIN incorrecto. Intenta otra vez.');
   };
 
@@ -165,45 +99,6 @@ export default function App() {
     setActiveTab('client');
     showToast('Cierre de sesión del panel de barbería.');
   };
-
-  const currentTimeLabel = useMemo(
-    () => currentTime.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }),
-    [currentTime]
-  );
-
-  // Toast notification state
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
-
-  const showToast = (message: string) => {
-    setToastMessage(message);
-    setTimeout(() => {
-      setToastMessage(null);
-    }, 4000);
-  };
-
-  // Switch to selected date and update view
-  const currentDayLabel = useMemo(() => {
-    return calendarDays.find((d) => d.dayNum === selectedDayNum)?.fullDate || '';
-  }, [selectedDayNum, calendarDays]);
-
-  // Read filtered slots for the selected calendar day
-  const filteredSlots = useMemo(() => {
-    return bookingSlots.filter((slot) => slot.date === selectedDayNum);
-  }, [bookingSlots, selectedDayNum]);
-
-  const todayDayNum = useMemo(() => {
-    return calendarDays[0]?.dayNum || '';
-  }, [calendarDays]);
-
-  const todayDayLabel = useMemo(() => {
-    return calendarDays.find((d) => d.dayNum === todayDayNum)?.fullDate || '';
-  }, [todayDayNum, calendarDays]);
-
-  const todayAppointments = useMemo(() => {
-    return bookingSlots
-      .filter((slot) => slot.date === todayDayNum && (slot.status === 'pending' || slot.status === 'occupied'))
-      .sort((a, b) => a.time.localeCompare(b.time));
-  }, [bookingSlots, todayDayNum]);
 
   // Compute Metrics dynamically based on state
   const { netBalance, appointmentsCount, cutsCount, beardsCount, comboCount } = useMemo(() => {
@@ -245,13 +140,9 @@ export default function App() {
 
   // Quick Action: Barber Walk-in generator
   const handleRegisterWalkIn = () => {
-    if (barberStatus === 'ocupado') {
-      setBarberStatus('disponible');
-      showToast('Atención finalizada. Barbero disponible para clientes presenciales.');
-      return;
-    }
-    setBarberStatus('ocupado');
-    showToast('Atendiendo a un cliente presencial. El estado se refleja en la página del cliente.');
+    const wasDisponible = barberStatus === 'disponible';
+    toggleBarberStatus();
+    showToast(wasDisponible ? 'Atendiendo a un cliente presencial. Estado reflejado en clientes.' : 'Atención finalizada. Barbero disponible.');
   };
 
   // Toggle slot availability on Admin tap
@@ -352,13 +243,6 @@ export default function App() {
   };
 
   const WHATSAPP_BARBER = '34123456789';
-
-  const sendWhatsApp = (phone: string, message: string) => {
-    if (!phone) return;
-    const cleanPhone = phone.replace(/[\s+\-()]/g, '');
-    const url = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`;
-    window.open(url, '_blank');
-  };
 
   const handleAcceptAppointment = (slot: BookingSlot) => {
     setBookingSlots((prev) =>
@@ -1445,7 +1329,7 @@ export default function App() {
                   </p>
                 </div>
                 <button
-                  onClick={() => setBarberStatus(prev => prev === 'disponible' ? 'ocupado' : 'disponible')}
+                  onClick={toggleBarberStatus}
                   className={`relative px-8 py-4 rounded-2xl font-bold text-sm uppercase tracking-wider transition-all duration-300 cursor-pointer ${
                     barberStatus === 'disponible'
                       ? 'bg-green-500/20 text-green-400 border-2 border-green-500/50 hover:bg-green-500/30 shadow-lg shadow-green-500/10'
@@ -1481,6 +1365,24 @@ export default function App() {
               </div>
 
               {renderTodayAppointments()}
+            </section>
+
+            <section className="glass-panel p-4 sm:p-6 rounded-2xl border border-cyan-500/10">
+              <div className="mb-6">
+                <span className="text-[10px] uppercase tracking-[0.35em] text-cyan-400 font-bold font-mono block mb-2">
+                  ESTADÍSTICAS
+                </span>
+                <h2 className="font-serif text-2xl font-bold text-white">
+                  Resumen del período
+                </h2>
+              </div>
+              <StatsDashboard
+                netBalance={netBalance}
+                appointmentsCount={appointmentsCount}
+                cutsCount={cutsCount}
+                beardsCount={beardsCount}
+                comboCount={comboCount}
+              />
             </section>
             </motion.div>
             )}
@@ -1975,22 +1877,7 @@ export default function App() {
         </button>
       )}
 
-      {/* Persistent global luxury Toast notifications */}
-      <AnimatePresence>
-        {toastMessage && (
-          <motion.div
-            initial={{ opacity: 0, y: 50, x: '-50%' }}
-            animate={{ opacity: 1, y: 0, x: '-50%' }}
-            exit={{ opacity: 0, y: 20, x: '-50%' }}
-            className="fixed bottom-24 md:bottom-12 left-1/2 -translate-x-1/2 bg-[#0f172a] text-[#e5e2e1] px-6 py-3.5 rounded-full shadow-[0_8px_40px_rgba(56,189,248,0.15)] border border-[#38bdf8]/25 z-[100] flex items-center gap-3"
-          >
-            <CheckCircle className="w-4.5 h-4.5 text-cyan-400 shrink-0" />
-            <span className="text-xs font-semibold tracking-wide font-sans text-slate-200">
-              {toastMessage}
-            </span>
-          </motion.div>
-        )}
-      </AnimatePresence>
+
 
       {/* Bottom Nav Bar (Mobile-only) */}
       <nav id="bottom-navbar" className="md:hidden fixed bottom-0 left-0 w-full h-20 bg-[#0f172a]/95 backdrop-blur-2xl border-t border-[#38bdf8]/15 z-40 shadow-[0_-8px_30px_rgba(0,0,0,0.6)] flex justify-around items-center px-4">

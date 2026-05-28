@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, memo } from 'react';
 import { DollarSign, TrendingUp, TrendingDown, Download, Plus, Trash2, FileSpreadsheet, Filter } from 'lucide-react';
-import { AccountingRecord } from '../types';
-import { getAccounting, saveAccounting, deleteAccounting } from '../services/db';
+import { AccountingRecord } from '../../types';
+import { getAccounting, saveAccounting, deleteAccounting } from '../../services/db';
 import * as XLSX from 'xlsx';
 
 const CATEGORIES = ['Corte', 'Barba', 'Producto', 'Insumo', 'Alquiler', 'Agua/Luz', 'Otro'] as const;
@@ -25,6 +25,8 @@ export default memo(function AdminAccounting() {
   const [form, setForm] = useState<AccountingRecord>(emptyRecord);
   const [filterType, setFilterType] = useState<'all' | 'income' | 'expense'>('all');
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     getAccounting().then(setRecords);
@@ -39,36 +41,45 @@ export default memo(function AdminAccounting() {
   const netBalance = totalIncome - totalExpenses;
 
   const handleSave = async () => {
-    if (!form.amount || form.amount <= 0) return;
-    if (!form.description.trim()) return;
-
-    const record: AccountingRecord = {
-      ...form,
-      id: editingId || `acc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    };
-
-    await saveAccounting(record);
-    const updated = await getAccounting();
-    setRecords(updated);
-    cancelForm();
+    if (!form.amount || form.amount <= 0) { setError('El monto debe ser mayor a 0'); return; }
+    if (!form.description.trim()) { setError('La descripción es obligatoria'); return; }
+    setSaving(true);
+    setError('');
+    try {
+      const record: AccountingRecord = {
+        ...form,
+        id: editingId || `acc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      };
+      await saveAccounting(record);
+      const updated = await getAccounting();
+      setRecords(updated);
+      cancelForm();
+    } catch {
+      setError('Error al guardar. Intenta de nuevo.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const openNewForm = () => {
     setForm(emptyRecord());
     setEditingId(null);
     setShowForm(true);
+    setError('');
   };
 
   const openEditForm = (record: AccountingRecord) => {
     setForm({ ...record });
     setEditingId(record.id);
     setShowForm(true);
+    setError('');
   };
 
   const cancelForm = () => {
     setShowForm(false);
     setEditingId(null);
     setForm(emptyRecord());
+    setError('');
   };
 
   const handleDelete = async (id: string) => {
@@ -237,6 +248,7 @@ export default memo(function AdminAccounting() {
               </select>
             </div>
           </div>
+          {error && <p className="text-xs text-red-400 font-semibold">{error}</p>}
           <div className="flex gap-3 justify-end">
             <button
               onClick={cancelForm}
@@ -246,9 +258,10 @@ export default memo(function AdminAccounting() {
             </button>
             <button
               onClick={handleSave}
-              className="px-6 py-2.5 rounded-xl bg-cyan-500/20 text-cyan-400 border border-cyan-500/30 hover:bg-cyan-500/30 text-[10px] font-mono uppercase tracking-[0.2em] font-bold transition-all"
+              disabled={saving}
+              className="px-6 py-2.5 rounded-xl bg-cyan-500/20 text-cyan-400 border border-cyan-500/30 hover:bg-cyan-500/30 disabled:opacity-50 disabled:cursor-not-allowed text-[10px] font-mono uppercase tracking-[0.2em] font-bold transition-all"
             >
-              {editingId ? 'Actualizar' : 'Guardar'}
+              {saving ? 'Guardando...' : (editingId ? 'Actualizar' : 'Guardar')}
             </button>
           </div>
         </div>

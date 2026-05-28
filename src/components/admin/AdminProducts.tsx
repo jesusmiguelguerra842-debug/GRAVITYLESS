@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Package, Plus, Edit3, Trash2, Save, X } from 'lucide-react';
-import { Product } from '../types';
-import { getProducts, saveProduct, deleteProduct } from '../services/db';
+import { Product } from '../../types';
+import { getProducts, saveProduct, deleteProduct } from '../../services/db';
 
 const CATEGORIES = ['Corte', 'Barba', 'Productos', 'Cuidado'];
 
@@ -24,6 +24,8 @@ const AdminProducts = React.memo(function AdminProducts() {
   const [products, setProducts] = useState<Product[]>([]);
   const [editing, setEditing] = useState<Product | null>(null);
   const [showForm, setShowForm] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     getProducts().then(setProducts);
@@ -32,20 +34,32 @@ const AdminProducts = React.memo(function AdminProducts() {
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     if (!editing) return;
-    await saveProduct(editing);
-    setProducts(await getProducts());
-    setShowForm(false);
-    setEditing(null);
-  }
-
-  function handleEdit(product: Product) {
-    setEditing({ ...product });
-    setShowForm(true);
+    if (!editing.name.trim()) { setError('El nombre es obligatorio'); return; }
+    if (editing.price <= 0) { setError('El precio debe ser mayor a 0'); return; }
+    setSaving(true);
+    setError('');
+    try {
+      await saveProduct(editing);
+      setProducts(await getProducts());
+      setShowForm(false);
+      setEditing(null);
+    } catch {
+      setError('Error al guardar. Intenta de nuevo.');
+    } finally {
+      setSaving(false);
+    }
   }
 
   function handleNew() {
     setEditing(emptyProduct());
     setShowForm(true);
+    setError('');
+  }
+
+  function handleEdit(product: Product) {
+    setEditing({ ...product });
+    setShowForm(true);
+    setError('');
   }
 
   async function handleDelete(id: string) {
@@ -154,20 +168,23 @@ const AdminProducts = React.memo(function AdminProducts() {
             />
           </div>
 
+          {error && <p className="text-xs text-red-400 font-semibold">{error}</p>}
+
           <div className="flex justify-end gap-3 pt-2">
             <button
               type="button"
-              onClick={() => { setShowForm(false); setEditing(null); }}
+              onClick={() => { setShowForm(false); setEditing(null); setError(''); }}
               className="px-5 py-2.5 rounded-full text-xs font-bold uppercase tracking-wider text-slate-400 hover:text-white border border-white/10 hover:border-white/20 transition-colors"
             >
               Cancelar
             </button>
             <button
               type="submit"
-              className="bg-[#38bdf8] hover:bg-[#22c3f1] text-[#020617] font-bold text-xs px-5 py-2.5 rounded-full uppercase tracking-wider shadow-lg shadow-[#38bdf8]/15 flex items-center gap-2"
+              disabled={saving}
+              className="bg-[#38bdf8] hover:bg-[#22c3f1] disabled:opacity-50 disabled:cursor-not-allowed text-[#020617] font-bold text-xs px-5 py-2.5 rounded-full uppercase tracking-wider shadow-lg shadow-[#38bdf8]/15 flex items-center gap-2"
             >
               <Save className="w-4 h-4" />
-              Guardar
+              {saving ? 'Guardando...' : 'Guardar'}
             </button>
           </div>
         </form>
