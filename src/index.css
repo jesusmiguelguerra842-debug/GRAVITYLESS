@@ -1,0 +1,138 @@
+@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Inter:wght@300;400;500;600;700;800;900&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-serif: "Playfair Display", Georgia, serif;
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+  
+  /* Gold colors mapped to modern Luxury Champagne Gold */
+  --color-gold-50: #fbf8eb;
+  --color-gold-100: #f5edcb;
+  --color-gold-200: #ebd899;
+  --color-gold-300: #dfbe5e;
+  --color-gold-400: #d4af37;
+  --color-gold-500: #f2ca50;
+  --color-gold-600: #b8860b;
+  --color-gold-700: #8b6508;
+  --color-gold-800: #5d4305;
+  --color-gold-900: #3c2f00;
+
+  /* Immersive UI - Neon Blue / Sky / Slate Theme colors */
+  --color-cyan-tint: #38bdf8;
+  --color-cyan-glow: rgba(56, 189, 248, 0.4);
+  --color-space-deep: #020617;
+  --color-space-slate: #0f172a;
+  
+  --color-electric: #38bdf8;
+  --color-electric-dark: #0f172a;
+}
+
+/* Immersive background radial gradient */
+.immersive-bg {
+  background: radial-gradient(circle at 10% 20%, #0f172a 0%, #020617 100%);
+}
+
+/* Custom Glassmorphism styles matching Immersive UI */
+.glass-panel {
+  background: rgba(15, 23, 42, 0.65);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(56, 189, 248, 0.15);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.04), 0 10px 30px rgba(0, 0, 0, 0.6), 0 0 15px rgba(56, 189, 248, 0.05);
+}
+
+.glass-card {
+  background: rgba(30, 41, 59, 0.45);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(56, 189, 248, 0.08);
+  box-shadow: inset 0 1px 0px rgba(255, 255, 255, 0.02), 0 4px 20px rgba(0, 0, 0, 0.5);
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.glass-card:hover {
+  border-color: rgba(56, 189, 248, 0.35);
+  transform: translateY(-2px);
+  box-shadow: inset 0 1px 0px rgba(255, 255, 255, 0.04), 0 8px 30px rgba(56, 189, 248, 0.15);
+}
+
+/* Custom scrollbars with cyan glow path */
+.custom-scrollbar::-webkit-scrollbar {
+  width: 5px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: rgba(15, 23, 42, 0.5);
+  border-radius: 99px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(56, 189, 248, 0.3);
+  border-radius: 99px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(56, 189, 248, 0.6);
+}
+
+/* Accent animated glow */
+.gold-glow {
+  text-shadow: 0 0 25px rgba(242, 202, 80, 0.4);
+}
+
+.blue-glow {
+  text-shadow: 0 0 25px rgba(56, 189, 248, 0.5);
+}
+
+/* Custom interactive button with cyber active box shadow */
+.nav-btn-active {
+  background: #38bdf8;
+  color: #020617;
+  box-shadow: 0 0 20px rgba(56, 189, 248, 0.4);
+}
+
+/* Circular cyber dots */
+.glow-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #38bdf8;
+  box-shadow: 0 0 10px #38bdf8;
+}
+
+.glow-dot-warning {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #facc15;
+  box-shadow: 0 0 10px #facc15;
+}
+
+/* Custom cyber badge */
+.cyber-badge {
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  background: rgba(56, 189, 248, 0.12);
+  color: #38bdf8;
+  border: 1px solid rgba(56, 189, 248, 0.25);
+}
+
+.glow-effect {
+  position: absolute;
+  top: -50px;
+  right: -50px;
+  width: 250px;
+  height: 250px;
+  background: radial-gradient(circle, #38bdf8 0%, transparent 70%);
+  opacity: 0.18;
+  filter: blur(40px);
+  pointer-events: none;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
