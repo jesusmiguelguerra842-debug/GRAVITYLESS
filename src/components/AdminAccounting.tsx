@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, memo } from 'react';
 import { DollarSign, TrendingUp, TrendingDown, Download, Plus, Trash2, FileSpreadsheet, Filter } from 'lucide-react';
 import { AccountingRecord } from '../types';
 import { getAccounting, saveAccounting, deleteAccounting } from '../services/db';
@@ -6,9 +6,10 @@ import * as XLSX from 'xlsx';
 
 const CATEGORIES = ['Corte', 'Barba', 'Producto', 'Insumo', 'Alquiler', 'Agua/Luz', 'Otro'] as const;
 const PAYMENT_METHODS = ['Efectivo', 'Tarjeta', 'Transferencia', 'Otro'] as const;
+const STORE_KEY = 'barberia_accounting';
 
 const emptyRecord = (): AccountingRecord => ({
-  id: `acc-${Date.now()}`,
+  id: '',
   type: 'income',
   category: 'Corte',
   amount: 0,
@@ -17,11 +18,11 @@ const emptyRecord = (): AccountingRecord => ({
   paymentMethod: 'Efectivo',
 });
 
-export default function AdminAccounting() {
+export default memo(function AdminAccounting() {
   const [records, setRecords] = useState<AccountingRecord[]>([]);
   const [showForm, setShowForm] = useState(false);
-  const [editing, setEditing] = useState<AccountingRecord | null>(null);
-  const [form, setForm] = useState<AccountingRecord>(emptyRecord());
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [form, setForm] = useState<AccountingRecord>(emptyRecord);
   const [filterType, setFilterType] = useState<'all' | 'income' | 'expense'>('all');
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
 
@@ -38,19 +39,36 @@ export default function AdminAccounting() {
   const netBalance = totalIncome - totalExpenses;
 
   const handleSave = async () => {
-    const record = editing ? { ...editing, ...form } : form;
+    if (!form.amount || form.amount <= 0) return;
+    if (!form.description.trim()) return;
+
+    const record: AccountingRecord = {
+      ...form,
+      id: editingId || `acc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    };
+
     await saveAccounting(record);
     const updated = await getAccounting();
     setRecords(updated);
-    setShowForm(false);
-    setEditing(null);
-    setForm(emptyRecord());
+    cancelForm();
   };
 
-  const handleEdit = (record: AccountingRecord) => {
-    setForm(record);
-    setEditing(record);
+  const openNewForm = () => {
+    setForm(emptyRecord());
+    setEditingId(null);
     setShowForm(true);
+  };
+
+  const openEditForm = (record: AccountingRecord) => {
+    setForm({ ...record });
+    setEditingId(record.id);
+    setShowForm(true);
+  };
+
+  const cancelForm = () => {
+    setShowForm(false);
+    setEditingId(null);
+    setForm(emptyRecord());
   };
 
   const handleDelete = async (id: string) => {
@@ -77,6 +95,7 @@ export default function AdminAccounting() {
 
   const filterBtn = (label: string, value: 'all' | 'income' | 'expense') => (
     <button
+      key={value}
       onClick={() => setFilterType(value)}
       className={`px-4 py-2 rounded-lg text-[10px] font-mono uppercase tracking-[0.2em] font-bold transition-all ${
         filterType === value
@@ -110,11 +129,7 @@ export default function AdminAccounting() {
             Excel
           </button>
           <button
-            onClick={() => {
-              setForm(emptyRecord());
-              setEditing(null);
-              setShowForm(true);
-            }}
+            onClick={openNewForm}
             className="bg-[#38bdf8] hover:bg-[#22c3f1] text-[#020617] font-bold text-[10px] px-4 py-3 rounded-xl uppercase tracking-wider flex items-center gap-2 shadow-lg shadow-[#38bdf8]/15 transition-all"
           >
             <Plus className="w-4 h-4" />
@@ -224,7 +239,7 @@ export default function AdminAccounting() {
           </div>
           <div className="flex gap-3 justify-end">
             <button
-              onClick={() => { setShowForm(false); setEditing(null); }}
+              onClick={cancelForm}
               className="px-6 py-2.5 rounded-xl border border-white/10 text-slate-400 hover:text-white text-[10px] font-mono uppercase tracking-[0.2em] font-bold transition-all"
             >
               Cancelar
@@ -233,7 +248,7 @@ export default function AdminAccounting() {
               onClick={handleSave}
               className="px-6 py-2.5 rounded-xl bg-cyan-500/20 text-cyan-400 border border-cyan-500/30 hover:bg-cyan-500/30 text-[10px] font-mono uppercase tracking-[0.2em] font-bold transition-all"
             >
-              {editing ? 'Actualizar' : 'Guardar'}
+              {editingId ? 'Actualizar' : 'Guardar'}
             </button>
           </div>
         </div>
@@ -282,7 +297,7 @@ export default function AdminAccounting() {
                   <td className="py-3 text-right">
                     <div className="flex items-center justify-end gap-2">
                       <button
-                        onClick={() => handleEdit(record)}
+                        onClick={() => openEditForm(record)}
                         className="text-[10px] font-mono uppercase tracking-wider text-cyan-400 hover:text-cyan-300 bg-cyan-500/10 px-3 py-1.5 rounded-lg border border-cyan-500/20 transition-all"
                       >
                         Editar
@@ -320,4 +335,4 @@ export default function AdminAccounting() {
       </div>
     </section>
   );
-}
+});

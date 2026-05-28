@@ -1,5 +1,5 @@
 import { db, isFirebaseReady } from '../firebase';
-import { collection, getDocs, addDoc, updateDoc, deleteDoc, doc, query, orderBy } from 'firebase/firestore';
+import { collection, getDocs, setDoc, deleteDoc, doc, query, orderBy } from 'firebase/firestore';
 import { Product, ClientCase, AccountingRecord } from '../types';
 
 function getLocal<T>(key: string): T[] {
@@ -27,11 +27,7 @@ export async function saveProduct(product: Product): Promise<void> {
     setLocal('barberia_products', products);
     return;
   }
-  if (product.id.startsWith('prod-')) {
-    await addDoc(collection(db, 'products'), product);
-  } else {
-    await updateDoc(doc(db, 'products', product.id), { ...product });
-  }
+  await setDoc(doc(db, 'products', product.id), product);
 }
 
 export async function deleteProduct(id: string): Promise<void> {
@@ -58,11 +54,7 @@ export async function saveCase(cc: ClientCase): Promise<void> {
     setLocal('barberia_cases', cases);
     return;
   }
-  if (cc.id.startsWith('case-')) {
-    await addDoc(collection(db, 'cases'), cc);
-  } else {
-    await updateDoc(doc(db, 'cases', cc.id), { ...cc });
-  }
+  await setDoc(doc(db, 'cases', cc.id), cc);
 }
 
 export async function deleteCase(id: string): Promise<void> {
@@ -89,11 +81,7 @@ export async function saveAccounting(record: AccountingRecord): Promise<void> {
     setLocal('barberia_accounting', records);
     return;
   }
-  if (record.id.startsWith('acc-')) {
-    await addDoc(collection(db, 'accounting'), record);
-  } else {
-    await updateDoc(doc(db, 'accounting', record.id), { ...record });
-  }
+  await setDoc(doc(db, 'accounting', record.id), record);
 }
 
 export async function deleteAccounting(id: string): Promise<void> {

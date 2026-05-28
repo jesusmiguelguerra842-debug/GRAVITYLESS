@@ -20,7 +20,7 @@ function stockBadge(stock: number) {
   return { label: `${stock} uds`, class: 'bg-green-500/20 text-green-400 border-green-500/30' };
 }
 
-export default function AdminProducts() {
+const AdminProducts = React.memo(function AdminProducts() {
   const [products, setProducts] = useState<Product[]>([]);
   const [editing, setEditing] = useState<Product | null>(null);
   const [showForm, setShowForm] = useState(false);
@@ -235,4 +235,6 @@ export default function AdminProducts() {
       )}
     </section>
   );
-}
+});
+
+export default AdminProducts;

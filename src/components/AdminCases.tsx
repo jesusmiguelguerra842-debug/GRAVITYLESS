@@ -3,7 +3,7 @@ import { Image, Plus, Trash2, Star, StarOff, Upload, X } from 'lucide-react';
 import { ClientCase } from '../types';
 import { getCases, saveCase, deleteCase } from '../services/db';
 
-export default function AdminCases() {
+const AdminCases = React.memo(function AdminCases() {
   const [cases, setCases] = useState<ClientCase[]>([]);
   const [showForm, setShowForm] = useState(false);
   const [editingCase, setEditingCase] = useState<ClientCase | null>(null);
@@ -333,4 +333,6 @@ export default function AdminCases() {
       )}
     </section>
   );
-}
+});
+
+export default AdminCases;
