@@ -38,7 +38,7 @@ import AdminAccounting from './components/admin/AdminAccounting';
 import ClientCases from './components/client/ClientCases';
 import StatsDashboard from './components/StatsDashboard';
 import AnimatedCounter from './components/AnimatedCounter';
-import { playNotificationSound } from './utils/sound';
+import { playNotificationSound, vibrate } from './utils/sound';
 
 export default function App() {
   const { showToast } = useToast();
@@ -94,6 +94,13 @@ export default function App() {
       setAdminSubTab('turnos');
     }
   }, [focusMode]);
+
+  const [scrollY, setScrollY] = useState(0);
+  useEffect(() => {
+    const handleScroll = () => setScrollY(window.scrollY);
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, []);
 
   const handleRequestAdminPanel = () => {
     setIsMobileMenuOpen(false);
@@ -676,14 +683,23 @@ export default function App() {
           <div className="animate-fade-in">
             {/* Hero Section */}
             <section className="relative h-[90vh] md:h-[85vh] flex items-center justify-center overflow-hidden">
-              <div className="absolute inset-0 z-0">
+              <div className="absolute inset-0 z-0" style={{ transform: `translateY(${scrollY * 0.15}px)` }}>
                 <img
-                  className="w-full h-full object-cover brightness-[0.45] scale-105 transform contrast-110"
-                  alt="Exclusive Master Barber Detailing Grooming Experience"
-                  src="https://lh3.googleusercontent.com/aida-public/AB6AXuBK9xy7jLEIVoLg8K7FiWSG1HVCI1DnW15CuqFCaNujVOdyV7KJ1d6SLPFLFdnidiTmvKQkByCsAQg4Rfqro0spjT9RLSfTu6_hHVS_QHmKb5dFhhM82xGfsEMzcAoNB3rlXdQGWAXg1Qb7cFboeUjwI2THm9gymk0aaZ4ne2D87Bkt8uDmx-MXLBDXAamrL3YhAOycE9da1zE5Fjl2vPDagJdGJClsTw-ZM811PNDtE15fmlgxxxsA55Xsg6m1bC6W4hrAJqbG60sD"
-                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover brightness-[0.45] scale-105 transform contrast-110 hero-frame-1 absolute inset-0"
+                  alt="Barberia SARIAS Frame 1"
+                  src="/frame-1.png"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#020617] via-transparent to-[#020617]/50"></div>
+                <img
+                  className="w-full h-full object-cover brightness-[0.45] scale-105 transform contrast-110 hero-frame-2 absolute inset-0"
+                  alt="Barberia SARIAS Frame 2"
+                  src="/frame-2.png"
+                />
+                <img
+                  className="w-full h-full object-cover brightness-[0.45] scale-105 transform contrast-110 hero-frame-3 absolute inset-0"
+                  alt="Barberia SARIAS"
+                  src="/frame-final.png"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#0B0C10] via-transparent to-[#0B0C10]/50"></div>
                 <div className="absolute inset-0 bg-black/30"></div>
               </div>
 
@@ -698,9 +714,9 @@ export default function App() {
                   Experimenta el arte del grooming tradicional en un ambiente de exclusividad absoluta. Precisión, estilo y distinción para el caballero moderno.
                 </p>
 
-                <div className="flex flex-col sm:flex-row gap-4 justify-center items-center">
+                  <div className="flex flex-col sm:flex-row gap-4 justify-center items-center">
                   <button
-                    onClick={scrollToBooking}
+                    onClick={() => { scrollToBooking(); vibrate(15); }}
                     className="w-full sm:w-auto bg-[#38bdf8] text-[#020617] px-8 py-4 rounded-full font-sans font-bold text-sm tracking-widest hover:opacity-90 hover:scale-[1.02] active:scale-95 transition-all flex items-center justify-center gap-2 duration-300 shadow-[0_0_25px_rgba(56,189,248,0.45)] cursor-pointer"
                   >
                     <Calendar className="w-4 h-4 text-[#020617]" />
@@ -741,6 +757,7 @@ export default function App() {
                     onClick={() => {
                       setSelectedService(service);
                       scrollToBooking();
+                      vibrate(10);
                       showToast(`Seleccionado: ${service.name}. Elige el día y la hora abajo.`);
                     }}
                     className={`relative p-8 rounded-2xl glass-card flex flex-col justify-between cursor-pointer border ${
@@ -830,7 +847,13 @@ export default function App() {
             <ClientCases />
 
             {/* Interactive Booking Section */}
-            <section id="booking-section" className="py-24 bg-[#0f172a]/50 border-y border-[#38bdf8]/15 scroll-mt-20">
+            <section id="booking-section" className="py-24 bg-[#0f172a]/50 border-y border-[#38bdf8]/15 scroll-mt-20 relative overflow-hidden">
+              <div className="absolute right-0 top-0 w-64 h-96 opacity-[0.04] pointer-events-none" style={{ transform: `translateY(${-scrollY * 0.06}px)` }}>
+                <img src="/scroll-fin.png" className="w-full h-full object-cover" alt="" />
+              </div>
+              <div className="absolute left-0 bottom-0 w-48 h-72 opacity-[0.03] pointer-events-none" style={{ transform: `translateY(${scrollY * 0.04}px)` }}>
+                <img src="/scroll-inicio.png" className="w-full h-full object-cover" alt="" />
+              </div>
               <div className="max-w-7xl mx-auto px-4 grid grid-cols-1 lg:grid-cols-12 gap-16 items-start">
                 {/* Column Left (Context) */}
                 <div className="lg:col-span-5 space-y-8">
@@ -1186,12 +1209,11 @@ export default function App() {
               <div className="absolute inset-0 z-0">
                 <img
                   className="w-full h-full object-cover brightness-[0.25]"
-                  alt="Aesthetic Dark Barber Atmosphere details and lounge"
-                  src="https://lh3.googleusercontent.com/aida-public/AB6AXuAsf3u1vZ494CFvYdM8IxtkoyU1tkOAyzlkUxrjPeuOwBYwZLdSV4Qavv4nPO13XG5ZISeh9SMr3RJJH8tbDdq0ikFjo4fCkVvVYJbMGvmwGxaAmpGl_HDkaPQce6YgdUaB_BUnGpkRPbY6DmVqVid9QV22DF_7g-VP9AZ4Yw8oKWqVY_K5VMFeRvAGNTq-L0EmRUv_bHpDTmbRAciOiewxptkcI-QfYksyfS9pKxiO52-RdrlCXsqzFYpVIn-xhTU4nHv7Sb0-KnIw"
-                  referrerPolicy="no-referrer"
+                  alt="Barberia SARIAS Ambiente"
+                  src="/scroll-inicio.png"
                 />
                 <div className="absolute inset-0 bg-slate-950/95 backdrop-blur-md"></div>
-                <div className="absolute inset-0 bg-gradient-to-b from-[#020617] via-transparent to-[#020617]"></div>
+                <div className="absolute inset-0 bg-gradient-to-b from-[#0B0C10] via-transparent to-[#0B0C10]"></div>
               </div>
 
               <div className="relative z-10 max-w-5xl mx-auto px-4 text-center space-y-12">

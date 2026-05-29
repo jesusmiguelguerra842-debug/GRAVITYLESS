@@ -160,3 +160,40 @@ html {
 .active-scale:active {
   transform: scale(0.97);
 }
+
+/* ─── Hero Frame Animation ─── */
+@keyframes hero-frame {
+  0%, 25% { opacity: 1; }
+  33%, 58% { opacity: 0; }
+  66%, 91% { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+@keyframes hero-frame-2 {
+  0%, 25% { opacity: 0; }
+  33%, 58% { opacity: 1; }
+  66%, 91% { opacity: 0; }
+  100% { opacity: 0; }
+}
+
+@keyframes hero-frame-3 {
+  0%, 25% { opacity: 0; }
+  33%, 58% { opacity: 0; }
+  66%, 91% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+.hero-frame-1 { animation: hero-frame 12s ease-in-out infinite; }
+.hero-frame-2 { animation: hero-frame-2 12s ease-in-out infinite; }
+.hero-frame-3 { animation: hero-frame-3 12s ease-in-out infinite; }
+
+/* ─── Parallax scroll elements ─── */
+.parallax-slow {
+  will-change: transform;
+  transition: transform 0.1s linear;
+}
+
+.parallax-fast {
+  will-change: transform;
+  transition: transform 0.1s linear;
+}
