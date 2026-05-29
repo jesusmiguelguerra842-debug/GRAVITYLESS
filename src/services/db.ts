@@ -21,16 +21,44 @@ function setLocal<T>(key: string, data: T[]) {
   localStorage.setItem(key, JSON.stringify(data));
 }
 
-async function firestoreRead<T>(key: string, firebaseOp: () => Promise<T[]>): Promise<T[]> {
-  const local = getLocal<T>(key);
-  if (!isFirebaseReady || !db) return local;
+function getDeletedIds(key: string): Set<string> {
   try {
-    const result = await firebaseOp();
-    if (local.length > 0) return local;
-    setLocal(key, result);
-    return result;
+    const raw = localStorage.getItem(`${key}_deleted`);
+    return new Set<string>(raw ? JSON.parse(raw) : []);
   } catch {
-    return local;
+    return new Set<string>();
+  }
+}
+
+function addDeletedId(key: string, id: string) {
+  const s = getDeletedIds(key);
+  s.add(id);
+  localStorage.setItem(`${key}_deleted`, JSON.stringify([...s]));
+}
+
+function removeDeletedId(key: string, id: string) {
+  const s = getDeletedIds(key);
+  s.delete(id);
+  localStorage.setItem(`${key}_deleted`, JSON.stringify([...s]));
+}
+
+async function firestoreRead<T extends { id: string }>(key: string, firebaseOp: () => Promise<T[]>): Promise<T[]> {
+  if (!isFirebaseReady || !db) return getLocal<T>(key);
+  try {
+    const [local, firebase] = await Promise.all([
+      Promise.resolve(getLocal<T>(key)),
+      firebaseOp(),
+    ]);
+    const localIds = new Set(local.map(i => i.id));
+    const deletedIds = getDeletedIds(key);
+    const merged = [
+      ...local,
+      ...firebase.filter(fb => !localIds.has(fb.id) && !deletedIds.has(fb.id)),
+    ];
+    setLocal(key, merged);
+    return merged;
+  } catch {
+    return getLocal<T>(key);
   }
 }
 
@@ -73,7 +101,10 @@ export async function saveProduct(product: Product): Promise<void> {
 export async function deleteProduct(id: string): Promise<void> {
   return firestoreWrite(
     async () => { await deleteDoc(doc(db!, 'products', id)); },
-    () => { setLocal(KEYS.products, getLocal<Product>(KEYS.products).filter(p => p.id !== id)); }
+    () => {
+      setLocal(KEYS.products, getLocal<Product>(KEYS.products).filter(p => p.id !== id));
+      addDeletedId(KEYS.products, id);
+    }
   );
 }
 
@@ -99,6 +130,7 @@ export async function saveCase(cc: ClientCase): Promise<void> {
       if (idx >= 0) cases[idx] = cc;
       else cases.push(cc);
       setLocal(KEYS.cases, cases);
+      removeDeletedId(KEYS.cases, cc.id);
     }
   );
 }
@@ -106,7 +138,10 @@ export async function saveCase(cc: ClientCase): Promise<void> {
 export async function deleteCase(id: string): Promise<void> {
   return firestoreWrite(
     async () => { await deleteDoc(doc(db!, 'cases', id)); },
-    () => { setLocal(KEYS.cases, getLocal<ClientCase>(KEYS.cases).filter(c => c.id !== id)); }
+    () => {
+      setLocal(KEYS.cases, getLocal<ClientCase>(KEYS.cases).filter(c => c.id !== id));
+      addDeletedId(KEYS.cases, id);
+    }
   );
 }
 
@@ -132,6 +167,7 @@ export async function saveAccounting(record: AccountingRecord): Promise<void> {
       if (idx >= 0) records[idx] = record;
       else records.push(record);
       setLocal(KEYS.accounting, records);
+      removeDeletedId(KEYS.accounting, record.id);
     }
   );
 }
@@ -139,6 +175,9 @@ export async function saveAccounting(record: AccountingRecord): Promise<void> {
 export async function deleteAccounting(id: string): Promise<void> {
   return firestoreWrite(
     async () => { await deleteDoc(doc(db!, 'accounting', id)); },
-    () => { setLocal(KEYS.accounting, getLocal<AccountingRecord>(KEYS.accounting).filter(r => r.id !== id)); }
+    () => {
+      setLocal(KEYS.accounting, getLocal<AccountingRecord>(KEYS.accounting).filter(r => r.id !== id));
+      addDeletedId(KEYS.accounting, id);
+    }
   );
 }

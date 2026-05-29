@@ -6,7 +6,6 @@ import * as XLSX from 'xlsx';
 
 const CATEGORIES = ['Corte', 'Barba', 'Producto', 'Insumo', 'Alquiler', 'Agua/Luz', 'Otro'] as const;
 const PAYMENT_METHODS = ['Efectivo', 'Tarjeta', 'Transferencia', 'Otro'] as const;
-const STORE_KEY = 'barberia_accounting';
 
 const emptyRecord = (): AccountingRecord => ({
   id: '',
