@@ -1,5 +1,5 @@
 import { initializeApp } from 'firebase/app';
-import { getFirestore, enableIndexedDbPersistence } from 'firebase/firestore';
+import { getFirestore } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
 
 const firebaseConfig = {
@@ -21,14 +21,6 @@ if (hasFirebaseConfig) {
   app = initializeApp(firebaseConfig);
   db = getFirestore(app);
   storage = getStorage(app);
-
-  enableIndexedDbPersistence(db).catch((err) => {
-    if (err.code === 'failed-precondition') {
-      console.warn('Firebase persistence: multiple tabs open');
-    } else if (err.code === 'unimplemented') {
-      console.warn('Firebase persistence: browser not supported');
-    }
-  });
 }
 
 export { app, db, storage };

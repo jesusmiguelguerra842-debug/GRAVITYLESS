@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import {
   Scissors,
   User,
@@ -31,18 +31,26 @@ import { motion, AnimatePresence } from 'motion/react';
 import { useToast } from './context/ToastContext';
 import { useBarber } from './context/BarberContext';
 import { useBooking } from './context/BookingContext';
-import { type BookingSlot } from './types';
-import AdminProducts from './components/admin/AdminProducts';
-import AdminCases from './components/admin/AdminCases';
-import AdminAccounting from './components/admin/AdminAccounting';
-import ClientCases from './components/client/ClientCases';
-import StatsDashboard from './components/StatsDashboard';
 import AnimatedCounter from './components/AnimatedCounter';
+import StatsDashboard from './components/StatsDashboard';
+import {
+  CanHoverElement,
+  CanGrowElement,
+  useCursorPresences,
+} from '@playhtml/react';
+import AdminProducts from './components/admin/AdminProducts';
+import AdminAccounting from './components/admin/AdminAccounting';
+import AdminResults from './components/admin/AdminResults';
+import ClientResults from './components/client/ClientResults';
+import { type BookingSlot } from './types';
 import { playNotificationSound, vibrate } from './utils/sound';
+import { startRealtimeSync, resetAllData, saveService, deleteService, subscribeServices, getServices } from './services/db';
+import { useAccounting } from './hooks/useRealtime';
 
 export default function App() {
   const { showToast } = useToast();
   const { barberStatus, toggleBarberStatus } = useBarber();
+  const accountingRecords = useAccounting();
   const {
     calendarDays,
     bookingSlots, setBookingSlots,
@@ -59,41 +67,110 @@ export default function App() {
     sendWhatsApp,
   } = useBooking();
 
-  const [activeTab, setActiveTab] = useState<'client' | 'admin'>('client');
+  const [activeTab, setActiveTab] = useState<'client' | 'admin'>(() => {
+    const saved = localStorage.getItem('barberia_activeTab');
+    return saved === 'admin' ? 'admin' : 'client';
+  });
+  const [isAdminAuthenticated, setIsAdminAuthenticated] = useState(() => {
+    return localStorage.getItem('barberia_admin_auth') === 'true';
+  });
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const [isAdminAuthenticated, setIsAdminAuthenticated] = useState(false);
   const [adminPinInput, setAdminPinInput] = useState('');
   const [adminAccessRequested, setAdminAccessRequested] = useState(false);
   const [adminAccessError, setAdminAccessError] = useState<string | null>(null);
   const ADMIN_PIN = '1234';
-  const [adminSubTab, setAdminSubTab] = useState<'dashboard' | 'turnos' | 'servicios' | 'products' | 'cases' | 'accounting'>('dashboard');
+  const [adminSubTab, setAdminSubTab] = useState<'dashboard' | 'turnos' | 'servicios' | 'products' | 'accounting' | 'results'>('dashboard');
 
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [focusMode, setFocusMode] = useState(false);
-  const prevPendingCountRef = useRef(0);
+  const editingServicesRef = useRef(false);
+  const servicesDebounceRef = useRef<ReturnType<typeof setTimeout>>();
+  const cursorPresences = useCursorPresences();
+  const uniqueViewers = cursorPresences.size;
 
   useEffect(() => {
+    localStorage.setItem('barberia_activeTab', activeTab);
+  }, [activeTab]);
+
+  useEffect(() => {
+    localStorage.setItem('barberia_admin_auth', String(isAdminAuthenticated));
+  }, [isAdminAuthenticated]);
+
+  const debouncedSaveService = useCallback((service: any) => {
+    if (servicesDebounceRef.current) clearTimeout(servicesDebounceRef.current);
+    servicesDebounceRef.current = setTimeout(() => saveService(service), 400);
+  }, []);
+
+  useEffect(() => {
+    startRealtimeSync();
     if ('Notification' in window && Notification.permission === 'default') {
       Notification.requestPermission();
     }
   }, []);
 
+  // Sync services from Firestore to BookingContext (skip while admin is editing)
   useEffect(() => {
-    if (!soundEnabled || !isAdminAuthenticated || activeTab !== 'admin') return;
-    const pendingSlots = filteredSlots.filter(s => s.status === 'pending' && s.source === 'whatsapp');
-    const currCount = pendingSlots.length;
-    const prevCount = prevPendingCountRef.current;
-    if (currCount > prevCount) {
-      playNotificationSound();
+    const unsub = subscribeServices(() => {
+      if (editingServicesRef.current) return;
+      const remote = getServices();
+      setServices(remote);
+    });
+    return unsub;
+  }, []);
+
+  // Notification + WhatsApp barber when new pending slot arrives
+  const prevPendingIdsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (!isAdminAuthenticated) return;
+
+    const currPending = filteredSlots.filter(s => s.status === 'pending');
+    const currIds = new Set(currPending.map(s => s.id));
+    const prevIds = prevPendingIdsRef.current;
+
+    const newSlots = currPending.filter(s => !prevIds.has(s.id));
+
+    if (newSlots.length > 0) {
+      // Resume AudioContext if suspended
+      try {
+        const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
+        if (ctx.state === 'suspended') ctx.resume();
+      } catch {}
+
+      // Sound
+      if (soundEnabled) playNotificationSound();
+
+      // Browser notification
+      if ('Notification' in window && Notification.permission === 'granted') {
+        newSlots.forEach(slot => {
+          new Notification('Barbería SARIAS - Nueva reserva', {
+            body: `${slot.client} solicitó ${slot.service} a las ${slot.time}`,
+            icon: '/favicon.ico',
+          });
+        });
+      }
+
+      // WhatsApp to barber
+      newSlots.forEach(slot => {
+        const msg = `🔴 *Confirmacion Pendiente*\n\nCliente: ${slot.client}\nServicio: ${slot.service}\nHorario: ${slot.time}\nTelefono: ${slot.phone || 'No disponible'}\n\nRevisa el panel de administracion para aceptar o rechazar.`;
+        sendWhatsApp(WHATSAPP_BARBER, msg);
+      });
     }
-    prevPendingCountRef.current = currCount;
-  }, [filteredSlots, soundEnabled, isAdminAuthenticated, activeTab]);
+
+    prevPendingIdsRef.current = currIds;
+  }, [filteredSlots, soundEnabled, isAdminAuthenticated, activeTab, sendWhatsApp]);
 
   useEffect(() => {
     if (focusMode) {
       setAdminSubTab('turnos');
     }
   }, [focusMode]);
+
+  useEffect(() => {
+    if (adminSubTab !== 'servicios') {
+      editingServicesRef.current = false;
+    }
+  }, [adminSubTab]);
 
   const handleRequestAdminPanel = () => {
     setIsMobileMenuOpen(false);
@@ -126,7 +203,7 @@ export default function App() {
   };
 
   // Compute Metrics dynamically based on state
-  const { netBalance, appointmentsCount, cutsCount, beardsCount, comboCount } = useMemo(() => {
+  const { netBalance, appointmentsCount, cutsCount, beardsCount, comboCount, totalExpenses, totalIncome, thisMonthExpenses, topServiceName, topServiceCount } = useMemo(() => {
     const occupied = bookingSlots.filter((slot) => slot.status === 'occupied');
     const pending = bookingSlots.filter((slot) => slot.status === 'pending');
 
@@ -134,6 +211,8 @@ export default function App() {
     let cuts = 0;
     let beards = 0;
     let combos = 0;
+
+    const serviceCount: Record<string, number> = {};
 
     [...occupied, ...pending].forEach((slot) => {
       const service = services.find((s) => slot.service.includes(s.name));
@@ -146,7 +225,24 @@ export default function App() {
       } else {
         combos += 1;
       }
+
+      const name = slot.service || 'Sin especificar';
+      serviceCount[name] = (serviceCount[name] || 0) + 1;
     });
+
+    let topName = 'Sin servicios';
+    let topCount = 0;
+    for (const [name, count] of Object.entries(serviceCount)) {
+      if (count > topCount) { topName = name; topCount = count; }
+    }
+
+    const income = accountingRecords.filter(r => r.type === 'income').reduce((s, r) => s + r.amount, 0);
+    const expenses = accountingRecords.filter(r => r.type === 'expense').reduce((s, r) => s + r.amount, 0);
+    const now = new Date();
+    const thisMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const monthExpenses = accountingRecords
+      .filter(r => r.type === 'expense' && r.date.startsWith(thisMonth))
+      .reduce((s, r) => s + r.amount, 0);
 
     return {
       netBalance: balance,
@@ -154,14 +250,13 @@ export default function App() {
       cutsCount: cuts,
       beardsCount: beards,
       comboCount: combos,
+      totalIncome: income,
+      totalExpenses: expenses,
+      thisMonthExpenses: monthExpenses,
+      topServiceName: topName,
+      topServiceCount: topCount,
     };
-  }, [bookingSlots, services]);
-
-  // Top Performer computation
-  const beardPercentage = useMemo(() => {
-    const total = cutsCount + beardsCount + comboCount;
-    return total > 0 ? Math.round((beardsCount / total) * 100) : 64;
-  }, [cutsCount, beardsCount, comboCount]);
+  }, [bookingSlots, services, accountingRecords]);
 
   // Quick Action: Barber Walk-in generator
   const handleRegisterWalkIn = () => {
@@ -245,7 +340,7 @@ export default function App() {
     const whatsappMessage = encodeURIComponent(
       `Hola, quiero agendar una cita para ${selectedService.name} el ${currentDayLabel} a las ${activeClientSlot.time}. Mi nombre es ${clientName} y mi teléfono es ${clientPhone || 'no proporcionado'}.`
     );
-    const whatsappUrl = `https://wa.me/34123456789?text=${whatsappMessage}`;
+    const whatsappUrl = `https://wa.me/${import.meta.env.VITE_WHATSAPP_BARBER || '34123456789'}?text=${whatsappMessage}`;
 
     setBookingSlots((prev) =>
       prev.map((slot) =>
@@ -267,26 +362,41 @@ export default function App() {
     showToast('Solicitud enviada por WhatsApp. Revisa el panel de barbería.');
   };
 
-  const WHATSAPP_BARBER = '34123456789';
+  const WHATSAPP_BARBER = import.meta.env.VITE_WHATSAPP_BARBER as string || '34123456789';
 
   const handleAcceptAppointment = (slot: BookingSlot) => {
-    setBookingSlots((prev) =>
-      prev.map((s) => (s.id === slot.id ? { ...s, status: 'occupied' } : s))
+    const updatedSlots = bookingSlots.map((s) =>
+      s.id === slot.id ? { ...s, status: 'occupied' } : s
     );
+    setBookingSlots(updatedSlots);
+    
+    // Send confirmation message
     const message = `¡Hola ${slot.client}! Tu cita para ${slot.service} hoy a las ${slot.time} ha sido CONFIRMADA. Te esperamos en Barbería SARIAS.`;
     sendWhatsApp(slot.phone || '', message);
     showToast(`Cita de ${slot.client} confirmada.`);
   };
 
   const handleRejectAppointment = (slot: BookingSlot) => {
-    setBookingSlots((prev) =>
-      prev.map((s) =>
-        s.id === slot.id ? { ...s, status: 'available', client: '', service: '', phone: '', source: undefined } : s
-      )
+    // Clear the slot by resetting to available state
+    const updatedSlots = bookingSlots.map((s) =>
+      s.id === slot.id
+        ? {
+            ...s,
+            status: 'available',
+            client: '',
+            service: '',
+            phone: '',
+            source: undefined,
+            date: s.date,
+            time: s.time,
+            id: s.id,
+          }
+        : s
     );
-    const message = `Lo sentimos ${slot.client}. Tu cita para ${slot.service} a las ${slot.time} ha sido RECHAZADA. Contáctanos para reagendar.`;
-    sendWhatsApp(slot.phone || '', message);
-    showToast(`Cita de ${slot.client} rechazada.`);
+    setBookingSlots(updatedSlots);
+    
+    // Only show local confirmation - NO automatic WhatsApp
+    showToast(`Cita de ${slot.client} rechazada y horario liberado.`);
   };
 
   const handleSendReminder = (slot: BookingSlot) => {
@@ -300,15 +410,21 @@ export default function App() {
   };
 
   const handleServiceFieldChange = (serviceId: string, field: string, value: string | number) => {
-    setServices((prev) =>
-      prev.map((service) => (service.id === serviceId ? { ...service, [field]: value } : service))
-    );
+    editingServicesRef.current = true;
+    setServices((prev) => {
+      const next = prev.map((service: any) =>
+        service.id === serviceId ? { ...service, [field]: value } : service
+      );
+      const changed = next.find((s: any) => s.id === serviceId);
+      if (changed) debouncedSaveService(changed);
+      return next;
+    });
   };
 
   const handleAddService = () => {
-    setServices((prev) => [
-      ...prev,
-      {
+    editingServicesRef.current = true;
+    setServices((prev) => {
+      const newService = {
         id: `service-${Date.now()}`,
         name: 'Nuevo servicio',
         price: 0,
@@ -317,12 +433,15 @@ export default function App() {
         duration: '30 Minutos',
         accent: 'Detalle adicional',
         popular: false,
-      },
-    ]);
+      };
+      saveService(newService);
+      return [...prev, newService];
+    });
   };
 
   const handleRemoveService = (serviceId: string) => {
     setServices((prev) => prev.filter((service) => service.id !== serviceId));
+    deleteService(serviceId);
   };
 
   // Auto-reminder: check every 60s for appointments within 30 min
@@ -677,14 +796,27 @@ export default function App() {
             {/* Hero Section */}
             <section className="relative h-[90vh] md:h-[85vh] flex items-center justify-center overflow-hidden">
               <div className="absolute inset-0 z-0">
-                <img
-                  className="w-full h-full object-cover brightness-[0.45] scale-105 transform contrast-110"
-                  alt="Barberia SARIAS"
-                  src="/frame-final.png"
-                />
+                <CanGrowElement dataSource="hero-image">
+                  <img
+                    className="w-full h-full object-cover brightness-[0.45] scale-105 transform contrast-110"
+                    alt="Barberia SARIAS"
+                    src="/frame-final.png"
+                  />
+                </CanGrowElement>
                 <div className="absolute inset-0 bg-gradient-to-t from-[#0B0C10] via-transparent to-[#0B0C10]/50"></div>
                 <div className="absolute inset-0 bg-black/30"></div>
               </div>
+
+              {/* Live visitors badge */}
+              {uniqueViewers > 0 && (
+                <div className="absolute top-6 right-6 z-20 flex items-center gap-2 bg-black/60 backdrop-blur-md border border-cyan-500/20 rounded-full px-4 py-2 text-xs text-cyan-300 font-mono">
+                  <span className="relative flex h-2 w-2">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-75"></span>
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-cyan-400"></span>
+                  </span>
+                  {uniqueViewers} {uniqueViewers === 1 ? 'persona' : 'personas'} viendo
+                </div>
+              )}
 
               <div className="relative z-10 text-center px-4 max-w-4xl max-auto">
                 <span className="text-xs uppercase tracking-[0.3em] text-cyan-400 font-bold mb-3 block blue-glow">
@@ -735,70 +867,87 @@ export default function App() {
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
                 {services.map((service, idx) => (
-                  <div
+                  <motion.div
                     key={service.id}
-                    onClick={() => {
-                      setSelectedService(service);
-                      scrollToBooking();
-                      vibrate(10);
-                      showToast(`Seleccionado: ${service.name}. Elige el día y la hora abajo.`);
-                    }}
-                    className={`relative p-8 rounded-2xl glass-card flex flex-col justify-between cursor-pointer border ${
-                      selectedService?.id === service.id
-                        ? 'border-cyan-400/60 bg-cyan-500/[0.04] shadow-[0_0_20px_rgba(56,189,248,0.15)]'
-                        : 'border-white/5 hover:border-white/10'
-                    }`}
+                    initial={{ opacity: 0, y: 20 }}
+                    whileInView={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.5, delay: idx * 0.1 }}
+                    viewport={{ once: true }}
                   >
-                    {service.popular && (
-                      <div className="absolute top-0 right-0 bg-gradient-to-r from-indigo-600 to-cyan-400 text-white px-4 py-1.5 font-sans text-[10px] font-extrabold rounded-bl-2xl rounded-tr-xl shadow-md uppercase tracking-wider">
-                        POPULAR
-                      </div>
-                    )}
-
-                    <div>
-                      <div className="mb-6 flex justify-between items-start">
-                        <div className="w-12 h-12 rounded-xl bg-cyan-500/10 flex items-center justify-center text-cyan-400 border border-cyan-500/15">
-                          {service.id === 'haircut' && <Scissors className="w-6 h-6" />}
-                          {service.id === 'beard' && <User className="w-6 h-6" />}
-                          {service.id === 'combo' && <Award className="w-6 h-6" />}
-                        </div>
-                        <span className="font-serif text-3xl font-semibold text-cyan-300 blue-glow">
-                          ${service.price}
-                        </span>
-                      </div>
-
-                      <h3 className="font-serif text-2xl font-bold text-white mb-3 group-hover:text-cyan-305 transition-colors">
-                        {service.name}
-                      </h3>
-                      <p className="font-sans text-sm text-slate-400 mb-6 leading-relaxed">
-                        {service.description}
-                      </p>
-                    </div>
-
-                    <div className="space-y-3 pt-6 border-t border-white/5">
-                      <div className="flex items-center gap-2.5 text-xs text-slate-300">
-                        <Check className="w-4 h-4 text-cyan-400 shrink-0" />
-                        <span>{service.duration} de servicio</span>
-                      </div>
-                      <div className="flex items-center gap-2.5 text-xs text-slate-300">
-                        <Check className="w-4 h-4 text-cyan-400 shrink-0" />
-                        <span className="font-semibold text-cyan-300">{service.accent}</span>
-                      </div>
-                    </div>
-
-                    {/* Pre-select Button overlay */}
-                    <div className="mt-6">
-                      <button
-                      className={`w-full py-2.5 rounded-lg text-xs tracking-wider uppercase font-bold transition-all btn-glow ${
-                        selectedService?.id === service.id
-                          ? 'bg-cyan-400 text-[#0B0C10] shadow-[0_0_20px_rgba(56,189,248,0.3)]'
-                          : 'bg-[#1e293b]/50 text-slate-350 hover:bg-cyan-400 hover:text-slate-950 hover:shadow-[0_0_20px_rgba(56,189,248,0.3)]'
-                      }`}
+                    <CanHoverElement>
+                      <motion.div
+                        onClick={() => {
+                          setSelectedService(service);
+                          scrollToBooking();
+                          vibrate(10);
+                          showToast(`Seleccionado: ${service.name}. Elige el día y la hora abajo.`);
+                        }}
+                        whileHover={{ y: -8 }}
+                        className={`relative p-8 rounded-2xl glass-card flex flex-col justify-between cursor-pointer border can-hover-glow transition-all ${
+                          selectedService?.id === service.id
+                            ? 'border-cyan-400/60 bg-cyan-500/[0.04] shadow-[0_0_20px_rgba(56,189,248,0.15)]'
+                            : 'border-white/5 hover:border-white/10'
+                        }`}
                       >
-                        {selectedService?.id === service.id ? 'Seleccionado' : 'Reservar este'}
-                      </button>
-                    </div>
-                  </div>
+                        {service.popular && (
+                          <motion.div
+                            initial={{ opacity: 0, scale: 0.8 }}
+                            animate={{ opacity: 1, scale: 1 }}
+                            transition={{ delay: 0.2 }}
+                            className="absolute top-0 right-0 bg-gradient-to-r from-indigo-600 to-cyan-400 text-white px-4 py-1.5 font-sans text-[10px] font-extrabold rounded-bl-2xl rounded-tr-xl shadow-md uppercase tracking-wider"
+                          >
+                            POPULAR
+                          </motion.div>
+                        )}
+
+                        <div>
+                          <div className="mb-6 flex justify-between items-start">
+                            <div className="w-12 h-12 rounded-xl bg-cyan-500/10 flex items-center justify-center text-cyan-400 border border-cyan-500/15">
+                              {service.id === 'haircut' && <Scissors className="w-6 h-6" />}
+                              {service.id === 'beard' && <User className="w-6 h-6" />}
+                              {service.id === 'combo' && <Award className="w-6 h-6" />}
+                            </div>
+                            <span className="font-serif text-3xl font-semibold text-cyan-300 blue-glow">
+                              ${service.price}
+                            </span>
+                          </div>
+
+                          <h3 className="font-serif text-2xl font-bold text-white mb-3 group-hover:text-cyan-305 transition-colors">
+                            {service.name}
+                          </h3>
+                          <p className="font-sans text-sm text-slate-400 mb-6 leading-relaxed">
+                            {service.description}
+                          </p>
+                        </div>
+
+                        <div className="space-y-3 pt-6 border-t border-white/5">
+                          <div className="flex items-center gap-2.5 text-xs text-slate-300">
+                            <Check className="w-4 h-4 text-cyan-400 shrink-0" />
+                            <span>{service.duration} de servicio</span>
+                          </div>
+                          <div className="flex items-center gap-2.5 text-xs text-slate-300">
+                            <Check className="w-4 h-4 text-cyan-400 shrink-0" />
+                            <span className="font-semibold text-cyan-300">{service.accent}</span>
+                          </div>
+                        </div>
+
+                        {/* Pre-select Button overlay */}
+                        <div className="mt-6">
+                          <motion.button
+                            whileHover={{ scale: 1.02 }}
+                            whileTap={{ scale: 0.98 }}
+                            className={`w-full py-2.5 rounded-lg text-xs tracking-wider uppercase font-bold transition-all btn-glow ${
+                              selectedService?.id === service.id
+                                ? 'bg-cyan-400 text-[#0B0C10] shadow-[0_0_20px_rgba(56,189,248,0.3)]'
+                                : 'bg-[#1e293b]/50 text-slate-350 hover:bg-cyan-400 hover:text-slate-950 hover:shadow-[0_0_20px_rgba(56,189,248,0.3)]'
+                            }`}
+                          >
+                            {selectedService?.id === service.id ? 'Seleccionado' : 'Reservar este'}
+                          </motion.button>
+                        </div>
+                      </motion.div>
+                    </CanHoverElement>
+                  </motion.div>
                 ))}
               </div>
             </section>
@@ -826,8 +975,7 @@ export default function App() {
               </div>
             </div>
 
-            {/* Casos de Clientes Gallery */}
-            <ClientCases />
+            <ClientResults />
 
             {/* Interactive Booking Section */}
             <section id="booking-section" className="py-24 bg-[#0f172a]/50 border-y border-[#38bdf8]/15 scroll-mt-20">
@@ -952,13 +1100,18 @@ export default function App() {
                             </div>
 
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-72 overflow-y-auto custom-scrollbar pr-1">
-                              {filteredSlots.map((slot) => {
+                              {filteredSlots.map((slot, idx) => {
                                 const isOccupied = slot.status === 'occupied';
                                 const isPending = slot.status === 'pending';
 
                                 return (
-                                  <button
+                                  <motion.button
                                     key={slot.id}
+                                    initial={{ opacity: 0, scale: 0.9 }}
+                                    animate={{ opacity: 1, scale: 1 }}
+                                    transition={{ delay: idx * 0.05, duration: 0.3 }}
+                                    whileHover={!isOccupied && !isPending ? { scale: 1.02, y: -2 } : {}}
+                                    whileTap={!isOccupied && !isPending ? { scale: 0.98 } : {}}
                                     disabled={isOccupied || isPending}
                                     onClick={() => handleClientSelectSlot(slot)}
                                     className={`p-4 border rounded-xl text-left transition-all flex justify-between items-center group relative ${
@@ -970,7 +1123,9 @@ export default function App() {
                                     }`}
                                   >
                                     <div className="flex items-center gap-3">
-                                      <Clock className={`w-4 h-4 ${isOccupied ? 'text-gray-600' : 'text-cyan-400 group-hover:scale-110 transition-transform'}`} />
+                                      <motion.div whileHover={{ scale: 1.2 }} className={`w-4 h-4 ${isOccupied ? 'text-gray-600' : 'text-cyan-400'}`}>
+                                        <Clock className="w-4 h-4" />
+                                      </motion.div>
                                       <span className="font-mono text-sm font-semibold tracking-wide text-white">
                                         {slot.time}
                                       </span>
@@ -986,12 +1141,15 @@ export default function App() {
                                           Pendiente
                                         </span>
                                       ) : (
-                                        <span className="text-[9px] font-mono uppercase bg-cyan-950/40 text-cyan-400 px-2.5 py-1 rounded-full border border-cyan-500/15 font-bold tracking-widest group-hover:bg-cyan-400 group-hover:text-slate-950 group-hover:border-transparent transition-colors">
+                                        <motion.span
+                                          whileHover={{ scale: 1.05 }}
+                                          className="text-[9px] font-mono uppercase bg-cyan-950/40 text-cyan-400 px-2.5 py-1 rounded-full border border-cyan-500/15 font-bold tracking-widest group-hover:bg-cyan-400 group-hover:text-slate-950 group-hover:border-transparent transition-colors inline-block"
+                                        >
                                           Disponible
-                                        </span>
+                                        </motion.span>
                                       )}
                                     </div>
-                                  </button>
+                                  </motion.button>
                                 );
                               })}
                             </div>
@@ -1093,14 +1251,6 @@ export default function App() {
                             >
                               <Calendar className="w-4 h-4 text-[#020617]" />
                               Reservar Cita
-                            </button>
-                            <button
-                              type="button"
-                              onClick={handleSendWhatsAppBooking}
-                              className="w-full bg-[#25D366] text-black hover:opacity-90 active:scale-95 transition-all py-4 px-6 rounded-full font-bold text-sm tracking-wider uppercase flex items-center justify-center gap-2 shadow-lg shadow-green-500/10 cursor-pointer"
-                            >
-                              <Smartphone className="w-4 h-4 text-black" />
-                              Enviar por WhatsApp
                             </button>
                           </div>
                         </motion.form>
@@ -1268,6 +1418,12 @@ export default function App() {
                 {barberStatus === 'ocupado' ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
                 {barberStatus === 'ocupado' ? 'Finalizar atención' : 'Iniciar atención'}
               </button>
+              <button
+                onClick={() => { setActiveTab('client'); setIsAdminAuthenticated(false); setAdminPinInput(''); }}
+                className="font-bold text-xs px-4 py-3 rounded-xl tracking-wider uppercase flex items-center gap-2 transition-all bg-slate-800/50 text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 border border-white/5 hover:border-rose-500/20"
+              >
+                Salir
+              </button>
             </header>
 
             {/* Admin Sub-Tab Navigation */}
@@ -1313,16 +1469,6 @@ export default function App() {
                 Productos
               </button>
               <button
-                onClick={() => setAdminSubTab('cases')}
-                className={`shrink-0 px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl text-[10px] sm:text-xs font-bold tracking-wider transition-all ${
-                  adminSubTab === 'cases'
-                    ? 'bg-cyan-400 text-[#020617] shadow-lg shadow-cyan-500/20'
-                    : 'text-slate-400 hover:text-white hover:bg-white/5'
-                }`}
-              >
-                Casos
-              </button>
-              <button
                 onClick={() => setAdminSubTab('accounting')}
                 className={`shrink-0 px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl text-[10px] sm:text-xs font-bold tracking-wider transition-all ${
                   adminSubTab === 'accounting'
@@ -1331,6 +1477,16 @@ export default function App() {
                 }`}
               >
                 Contabilidad
+              </button>
+              <button
+                onClick={() => setAdminSubTab('results')}
+                className={`shrink-0 px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl text-[10px] sm:text-xs font-bold tracking-wider transition-all ${
+                  adminSubTab === 'results'
+                    ? 'bg-cyan-400 text-[#020617] shadow-lg shadow-cyan-500/20'
+                    : 'text-slate-400 hover:text-white hover:bg-white/5'
+                }`}
+              >
+                Resultados
               </button>
             </div>
 
@@ -1441,6 +1597,33 @@ export default function App() {
                 comboCount={comboCount}
               />
             </section>
+
+            <section className="glass-panel p-4 sm:p-6 rounded-2xl border border-red-500/10">
+              <div className="flex items-center justify-between">
+                <div>
+                  <span className="text-[10px] uppercase tracking-[0.35em] text-red-400 font-bold font-mono block mb-2">
+                    PELIGRO
+                  </span>
+                  <h2 className="font-serif text-xl font-bold text-white">
+                    Reiniciar todos los datos
+                  </h2>
+                  <p className="text-xs text-slate-400 mt-1 max-w-lg">
+                    Borra todos los casos, productos, contabilidad y estado del barbero. Esta acción no se puede deshacer.
+                  </p>
+                </div>
+                <button
+                  onClick={async () => {
+                    if (window.confirm('¿Estás seguro? Se borrarán TODOS los datos. Esta acción no se puede deshacer.')) {
+                      await resetAllData();
+                      window.location.reload();
+                    }
+                  }}
+                  className="px-6 py-3 rounded-2xl font-bold text-sm uppercase tracking-wider bg-red-500/20 text-red-400 border-2 border-red-500/50 hover:bg-red-500/30 cursor-pointer transition-all shrink-0"
+                >
+                  Reset
+                </button>
+              </div>
+            </section>
             </motion.div>
             )}
 
@@ -1482,17 +1665,17 @@ export default function App() {
                     <span className="text-[10px] font-mono tracking-widest uppercase font-extrabold text-slate-500">
                       Gastos &amp; Insumos
                     </span>
-                    <span className="text-red-400 text-xs font-semibold flex items-center bg-red-500/10 px-2.5 py-0.5 rounded-full border border-red-500/10">
+                    <span className={`text-xs font-semibold flex items-center px-2.5 py-0.5 rounded-full border ${thisMonthExpenses > 0 ? 'text-red-400 bg-red-500/10 border-red-500/10' : 'text-slate-500 bg-slate-800/50 border-white/5'}`}>
                       <TrendingDown className="w-3 h-3 mr-1" />
-                      -4%
+                      Este mes
                     </span>
                   </div>
                   <h3 className="font-serif text-3.5xl md:text-4xl font-extrabold text-white tracking-tight">
-                    $0.00
+                    ${totalExpenses.toFixed(2)}
                   </h3>
                 </div>
                 <p className="text-[11px] text-slate-550 font-semibold font-mono uppercase tracking-wider">
-                  Suministros &amp; Toallas
+                  ${thisMonthExpenses.toFixed(2)} en lo que va del mes
                 </p>
               </div>
             </div>
@@ -1608,66 +1791,54 @@ export default function App() {
 
               {/* Financial Charts */}
               <div className="lg:col-span-7 space-y-8">
-                {/* Visual Line Chart block */}
+                {/* Real Revenue Summary */}
                 <div className="glass-panel p-6 rounded-2xl space-y-4">
                   <div className="flex justify-between items-center">
-                    <h2 className="font-serif text-lg font-bold text-white">Monthly Revenue</h2>
+                    <h2 className="font-serif text-lg font-bold text-white">Resumen Financiero</h2>
                     <span className="text-[11px] font-mono tracking-wider uppercase font-bold text-gray-500">
-                      Rendimiento año 2026
+                      2026
                     </span>
                   </div>
 
-                  {/* High Quality Custom SVG Line Chart with interaction */}
-                  <div className="relative h-[200px] w-full pt-4">
-                    <svg className="w-full h-full" viewBox="0 0 600 200" preserveAspectRatio="none">
-                      {/* Grid Lines */}
-                      <line x1="0" y1="40" x2="600" y2="40" stroke="rgba(255,255,255,0.03)" strokeWidth="1" />
-                      <line x1="0" y1="90" x2="600" y2="90" stroke="rgba(255,255,255,0.03)" strokeWidth="1" />
-                      <line x1="0" y1="140" x2="600" y2="140" stroke="rgba(255,255,255,0.03)" strokeWidth="1" />
-
-                      {/* Line Curve Gradient fill */}
-                      <defs>
-                        <linearGradient id="chartGrad" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor="#f2ca50" stopOpacity="0.18" />
-                          <stop offset="100%" stopColor="#f2ca50" stopOpacity="0.0" />
-                        </linearGradient>
-                      </defs>
-
-                      {/* Smooth Path Area Fill */}
-                      <path
-                        d="M 20 170 C 100 130, 150 145, 230 110 C 310 135, 380 90, 480 55 C 530 40, 560 30, 580 20 L 580 180 L 20 180 Z"
-                        fill="url(#chartGrad)"
-                      />
-
-                      {/* Glowing Line Path representing actual mock line chart */}
-                      <path
-                        d="M 20 170 C 100 130, 150 145, 230 110 C 310 135, 380 90, 480 55 C 530 40, 560 30, 580 20"
-                        fill="none"
-                        stroke="#f2ca50"
-                        strokeWidth="3.5"
-                        strokeLinecap="round"
-                        filter="drop-shadow(0px 3px 6px rgba(242,202,80,0.3))"
-                      />
-
-                      {/* Dots on coordinate transitions */}
-                      <circle cx="20" cy="170" r="4.5" fill="#111" stroke="#f2ca50" strokeWidth="2.5" />
-                      <circle cx="100" cy="130" r="4.5" fill="#111" stroke="#f2ca50" strokeWidth="2.5" />
-                      <circle cx="230" cy="110" r="4.5" fill="#111" stroke="#f2ca50" strokeWidth="2.5" />
-                      <circle cx="380" cy="90" r="4.5" fill="#111" stroke="#f2ca50" strokeWidth="2.5" />
-                      <circle cx="480" cy="55" r="4.5" fill="#111" stroke="#f2ca50" strokeWidth="2.5" />
-                      <circle cx="580" cy="20" r="4.5" fill="#111" stroke="#f2ca50" strokeWidth="2.5" />
-                    </svg>
-
-                    {/* Overlay X labels */}
-                    <div className="flex justify-between text-[10px] font-mono text-gray-500 pt-2 px-1">
-                      <span>Ene ($8.4k)</span>
-                      <span>Feb ($9.8k)</span>
-                      <span>Mar ($9.2k)</span>
-                      <span>Abr ($10.8k)</span>
-                      <span>May ($11.9k)</span>
-                      <span className="text-gold-400 font-bold">Jun (${(netBalance/1000).toFixed(2)}k)</span>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div className="p-4 rounded-xl bg-green-500/[0.04] border border-green-500/15">
+                      <p className="text-[10px] font-mono uppercase tracking-wider text-green-400 font-bold">Ingresos</p>
+                      <p className="font-serif text-2xl font-bold text-white mt-1">
+                        <AnimatedCounter value={totalIncome} prefix="$" decimals={2} />
+                      </p>
+                    </div>
+                    <div className="p-4 rounded-xl bg-red-500/[0.04] border border-red-500/15">
+                      <p className="text-[10px] font-mono uppercase tracking-wider text-red-400 font-bold">Gastos</p>
+                      <p className="font-serif text-2xl font-bold text-white mt-1">
+                        <AnimatedCounter value={totalExpenses} prefix="$" decimals={2} />
+                      </p>
+                    </div>
+                    <div className="p-4 rounded-xl bg-cyan-500/[0.04] border border-cyan-500/15">
+                      <p className="text-[10px] font-mono uppercase tracking-wider text-cyan-400 font-bold">Balance Neto</p>
+                      <p className="font-serif text-2xl font-bold text-white mt-1">
+                        <AnimatedCounter value={totalIncome - totalExpenses} prefix="$" decimals={2} />
+                      </p>
                     </div>
                   </div>
+
+                  {(totalIncome > 0 || totalExpenses > 0) && (
+                    <div className="pt-2">
+                      <div className="h-3 bg-[#1e293b] rounded-full overflow-hidden flex">
+                        <div
+                          className="bg-green-500 h-full transition-all duration-500"
+                          style={{ width: `${totalIncome + totalExpenses > 0 ? (totalIncome / (totalIncome + totalExpenses)) * 100 : 0}%` }}
+                        />
+                        <div
+                          className="bg-red-500 h-full transition-all duration-500"
+                          style={{ width: `${totalIncome + totalExpenses > 0 ? (totalExpenses / (totalIncome + totalExpenses)) * 100 : 0}%` }}
+                        />
+                      </div>
+                      <div className="flex justify-between text-[10px] font-mono text-gray-500 mt-1.5">
+                        <span>Ingresos {totalIncome + totalExpenses > 0 ? `${Math.round(totalIncome / (totalIncome + totalExpenses) * 100)}%` : '0%'}</span>
+                        <span>Gastos {totalIncome + totalExpenses > 0 ? `${Math.round(totalExpenses / (totalIncome + totalExpenses) * 100)}%` : '0%'}</span>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
@@ -1677,81 +1848,81 @@ export default function App() {
                       Service Distribution
                     </h3>
 
-                    <div className="flex items-center gap-6">
-                      {/* Animated circular wheel representation */}
-                      <div className="w-24 h-24 relative shrink-0">
-                        <svg className="w-full h-full transform -rotate-90" viewBox="0 0 36 36">
-                          {/* Circle Background */}
-                          <circle cx="18" cy="18" r="15.915" fill="none" stroke="#252525" strokeWidth="3" />
-                          {/* Segment 1: Haircuts (55%) */}
-                          <circle
-                            cx="18"
-                            cy="18"
-                            r="15.915"
-                            fill="none"
-                            stroke="#f2ca50"
-                            strokeWidth="3.5"
-                            strokeDasharray="55 45"
-                            strokeDashoffset="0"
-                          />
-                          {/* Segment 2: Beards (25%) */}
-                          <circle
-                            cx="18"
-                            cy="18"
-                            r="15.915"
-                            fill="none"
-                            stroke="#4b8eff"
-                            strokeWidth="3.5"
-                            strokeDasharray="25 75"
-                            strokeDashoffset="-55"
-                          />
-                          {/* Segment 3: Combos (20%) */}
-                          <circle
-                            cx="18"
-                            cy="18"
-                            r="15.915"
-                            fill="none"
-                            stroke="#353534"
-                            strokeWidth="3.5"
-                            strokeDasharray="20 80"
-                            strokeDashoffset="-80"
-                          />
-                        </svg>
+                    {cutsCount + beardsCount + comboCount > 0 ? (
+                      <div className="flex items-center gap-6">
+                        {/* Animated circular wheel representation */}
+                        <div className="w-24 h-24 relative shrink-0">
+                          <svg className="w-full h-full transform -rotate-90" viewBox="0 0 36 36">
+                            <circle cx="18" cy="18" r="15.915" fill="none" stroke="#252525" strokeWidth="3" />
+                            {cutsCount > 0 && (
+                              <circle
+                                cx="18" cy="18" r="15.915"
+                                fill="none" stroke="#38bdf8" strokeWidth="3.5"
+                                strokeDasharray={`${(cutsCount / (cutsCount + beardsCount + comboCount)) * 100} ${100 - (cutsCount / (cutsCount + beardsCount + comboCount)) * 100}`}
+                                strokeDashoffset="0"
+                              />
+                            )}
+                            {beardsCount > 0 && (
+                              <circle
+                                cx="18" cy="18" r="15.915"
+                                fill="none" stroke="#818cf8" strokeWidth="3.5"
+                                strokeDasharray={`${(beardsCount / (cutsCount + beardsCount + comboCount)) * 100} ${100 - (beardsCount / (cutsCount + beardsCount + comboCount)) * 100}`}
+                                strokeDashoffset={-cutsCount / (cutsCount + beardsCount + comboCount) * 100}
+                              />
+                            )}
+                            {comboCount > 0 && (
+                              <circle
+                                cx="18" cy="18" r="15.915"
+                                fill="none" stroke="#334155" strokeWidth="3.5"
+                                strokeDasharray={`${(comboCount / (cutsCount + beardsCount + comboCount)) * 100} ${100 - (comboCount / (cutsCount + beardsCount + comboCount)) * 100}`}
+                                strokeDashoffset={-(cutsCount + beardsCount) / (cutsCount + beardsCount + comboCount) * 100}
+                              />
+                            )}
+                          </svg>
+                          <div className="absolute inset-0 flex items-center justify-center flex-col">
+                            <span className="text-sm font-extrabold text-white">
+                              {cutsCount + beardsCount + comboCount}
+                            </span>
+                            <span className="text-[8px] text-gray-500 font-bold uppercase tracking-wider">Citas</span>
+                          </div>
+                        </div>
 
-                        {/* Center Hole Info */}
-                        <div className="absolute inset-0 flex items-center justify-center flex-col">
-                          <span className="text-sm font-extrabold text-white">
-                            {cutsCount + beardsCount + comboCount}
-                          </span>
-                          <span className="text-[8px] text-gray-500 font-bold uppercase tracking-wider">Citas</span>
+                        {/* Legend Labels */}
+                        <div className="text-xs space-y-2 flex-grow">
+                          <div className="flex justify-between items-center">
+                            <div className="flex items-center gap-2">
+                              <span className="w-2.5 h-2.5 rounded-full bg-[#38bdf8]"></span>
+                              <span className="text-slate-400 font-sans">Cortes ({cutsCount})</span>
+                            </div>
+                            <span className="font-mono text-slate-300 font-semibold">
+                              {Math.round((cutsCount / (cutsCount + beardsCount + comboCount)) * 100)}%
+                            </span>
+                          </div>
+                          <div className="flex justify-between items-center">
+                            <div className="flex items-center gap-2">
+                              <span className="w-2.5 h-2.5 rounded-full bg-[#818cf8]"></span>
+                              <span className="text-slate-400 font-sans">Perfilado ({beardsCount})</span>
+                            </div>
+                            <span className="font-mono text-slate-300 font-semibold">
+                              {Math.round((beardsCount / (cutsCount + beardsCount + comboCount)) * 100)}%
+                            </span>
+                          </div>
+                          <div className="flex justify-between items-center">
+                            <div className="flex items-center gap-2">
+                              <span className="w-2.5 h-2.5 rounded-full bg-[#334155]"></span>
+                              <span className="text-slate-400 font-sans">Combo ({comboCount})</span>
+                            </div>
+                            <span className="font-mono text-slate-300 font-semibold">
+                              {Math.round((comboCount / (cutsCount + beardsCount + comboCount)) * 100)}%
+                            </span>
+                          </div>
                         </div>
                       </div>
-
-                      {/* Legend Labels */}
-                      <div className="text-xs space-y-2 flex-grow">
-                        <div className="flex justify-between items-center">
-                          <div className="flex items-center gap-2">
-                            <span className="w-2.5 h-2.5 rounded-full bg-[#38bdf8]"></span>
-                            <span className="text-slate-400 font-sans">Cortes ({cutsCount})</span>
-                          </div>
-                          <span className="font-mono text-slate-300 font-semibold">55%</span>
-                        </div>
-                        <div className="flex justify-between items-center">
-                          <div className="flex items-center gap-2">
-                            <span className="w-2.5 h-2.5 rounded-full bg-[#818cf8]"></span>
-                            <span className="text-slate-400 font-sans">Perfilado ({beardsCount})</span>
-                          </div>
-                          <span className="font-mono text-slate-300 font-semibold">25%</span>
-                        </div>
-                        <div className="flex justify-between items-center">
-                          <div className="flex items-center gap-2">
-                            <span className="w-2.5 h-2.5 rounded-full bg-[#334155]"></span>
-                            <span className="text-slate-400 font-sans">Combo ({comboCount})</span>
-                          </div>
-                          <span className="font-mono text-slate-300 font-semibold">20%</span>
-                        </div>
+                    ) : (
+                      <div className="text-center py-8 text-slate-500">
+                        <p className="text-sm italic">Sin datos de servicios aún.</p>
                       </div>
-                    </div>
+                    )}
                   </div>
 
                   {/* Top performer highlight widget */}
@@ -1760,27 +1931,36 @@ export default function App() {
                       <div className="flex items-center gap-1.5 text-cyan-400">
                         <Sparkles className="w-4 h-4 text-cyan-400" />
                         <h4 className="text-xs font-bold font-mono uppercase tracking-widest">
-                          Top Performer
+                          Servicio más solicitado
                         </h4>
                       </div>
                       <p className="font-serif text-lg font-bold text-white leading-snug">
-                        Elite Beard Sculpt
+                        {topServiceName}
                       </p>
                     </div>
 
-                    <div className="space-y-1 pt-4">
-                      <div className="flex items-baseline gap-1.5">
-                        <span className="text-4xl font-extrabold text-cyan-400 tracking-tight blue-glow">
-                          {beardPercentage}%
-                        </span>
-                        <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider font-sans">
-                          de reservas totales
-                        </span>
+                    {appointmentsCount > 0 && (
+                      <div className="space-y-1 pt-4">
+                        <div className="flex items-baseline gap-1.5">
+                          <span className="text-4xl font-extrabold text-cyan-400 tracking-tight blue-glow">
+                            {appointmentsCount > 0 ? Math.round(topServiceCount / appointmentsCount * 100) : 0}%
+                          </span>
+                          <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider font-sans">
+                            de reservas totales
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-500 font-light">
+                          {topServiceCount} reserva{topServiceCount !== 1 ? 's' : ''} realizadas
+                        </p>
                       </div>
-                      <p className="text-[11px] text-slate-500 font-light">
-                        Alta tasa de retención de clientes por masajes con aceites calientes.
-                      </p>
-                    </div>
+                    )}
+                    {appointmentsCount === 0 && (
+                      <div className="pt-4">
+                        <p className="text-[11px] text-slate-500 font-light italic">
+                          Sin reservas todavía.
+                        </p>
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
@@ -1883,20 +2063,6 @@ export default function App() {
               </motion.div>
             )}
 
-            {adminSubTab === 'cases' && (
-              <motion.div
-                key="cases"
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -12 }}
-                transition={{ duration: 0.25 }}
-              >
-              <div className="glass-panel p-6 rounded-3xl border border-cyan-500/10 bg-[#020617]/80">
-                <AdminCases />
-              </div>
-              </motion.div>
-            )}
-
             {adminSubTab === 'accounting' && (
               <motion.div
                 key="accounting"
@@ -1907,6 +2073,20 @@ export default function App() {
               >
               <div className="glass-panel p-6 rounded-3xl border border-cyan-500/10 bg-[#020617]/80">
                 <AdminAccounting />
+              </div>
+              </motion.div>
+            )}
+
+            {adminSubTab === 'results' && (
+              <motion.div
+                key="results"
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -12 }}
+                transition={{ duration: 0.25 }}
+              >
+              <div className="glass-panel p-6 rounded-3xl border border-cyan-500/10 bg-[#020617]/80">
+                <AdminResults />
               </div>
               </motion.div>
             )}
@@ -1931,6 +2111,17 @@ export default function App() {
           ) : (
             <Plus className="w-6 h-6 text-slate-950 font-extrabold" />
           )}
+        </button>
+      )}
+
+      {/* WhatsApp Contact FAB: always visible for clients */}
+      {activeTab === 'client' && (
+        <button
+          onClick={() => sendWhatsApp('573182305080', 'Hola, quisiera comunicarme con el barbero de Barbería SARIAS.')}
+          className="fixed bottom-24 md:bottom-8 right-6 w-14 h-14 rounded-full flex items-center justify-center active:scale-90 hover:scale-105 transition-all z-50 duration-300 cursor-pointer bg-[#25D366] shadow-[0_8px_30px_rgba(37,211,102,0.35)]"
+          title="Contactar al barbero por WhatsApp"
+        >
+          <Smartphone className="w-6 h-6 text-white font-extrabold" />
         </button>
       )}
 

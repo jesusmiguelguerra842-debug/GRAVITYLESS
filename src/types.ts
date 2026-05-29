@@ -39,17 +39,6 @@ export interface Product {
   image?: string;
 }
 
-export interface ClientCase {
-  id: string;
-  clientName: string;
-  service: string;
-  description: string;
-  beforeImage?: string;
-  afterImage?: string;
-  date: string;
-  featured: boolean;
-}
-
 export interface AccountingRecord {
   id: string;
   type: 'income' | 'expense';
@@ -58,4 +47,15 @@ export interface AccountingRecord {
   description: string;
   date: string;
   paymentMethod: string;
+}
+
+export interface ClientResult {
+  id: string;
+  clientName: string;
+  service: string;
+  description: string;
+  image: string;
+  imageBefore?: string;
+  date: string;
+  featured: boolean;
 }

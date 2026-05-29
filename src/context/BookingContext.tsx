@@ -1,6 +1,7 @@
-import { createContext, useContext, useState, useCallback, useEffect, useMemo, type ReactNode, type FormEvent } from 'react';
+import { createContext, useContext, useState, useCallback, useEffect, useMemo, useRef, type ReactNode, type FormEvent } from 'react';
 import { type BookingSlot } from '../types';
 import { PREMIUM_SERVICES, getCalendarDays, getInitialSlots, DATA_VERSION } from '../data';
+import { saveSlots, subscribeSlots, getSlots } from '../services/db';
 
 interface BookingContextValue {
   calendarDays: ReturnType<typeof getCalendarDays>;
@@ -87,9 +88,58 @@ export function BookingProvider({ children }: { children: ReactNode }) {
   const [clientName, setClientName] = useState('');
   const [clientPhone, setClientPhone] = useState('');
 
+  const prevSlotsRef = useRef(bookingSlots);
+  const syncingRef = useRef(false);
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout>>();
+
   useEffect(() => {
+    const prev = prevSlotsRef.current;
     localStorage.setItem('gentry_slots', JSON.stringify(bookingSlots));
+
+    const changed = bookingSlots.some(
+      (s, i) => i >= prev.length || s.id !== prev[i].id || JSON.stringify(s) !== JSON.stringify(prev[i])
+    );
+    
+    if (changed && !syncingRef.current) {
+      // Clear existing timer
+      if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+      
+      // Debounce Firestore save to avoid rapid updates
+      debounceTimerRef.current = setTimeout(async () => {
+        syncingRef.current = true;
+        try {
+          await saveSlots(bookingSlots);
+          console.log('[BookingContext] Slots saved to Firestore:', bookingSlots);
+        } catch (err) {
+          console.error('[BookingContext] Error saving slots:', err);
+        } finally {
+          syncingRef.current = false;
+        }
+      }, 300); // Wait 300ms before saving to batch changes
+    }
+    
+    prevSlotsRef.current = bookingSlots;
   }, [bookingSlots]);
+
+  useEffect(() => {
+    const unsub = subscribeSlots(() => {
+      const stored = getSlots();
+      const current = prevSlotsRef.current;
+      
+      // Only update if data is actually different and not currently syncing
+      if (JSON.stringify(stored) !== JSON.stringify(current) && !syncingRef.current) {
+        console.log('[BookingContext] Slots synced from Firestore:', stored);
+        syncingRef.current = true;
+        setBookingSlots(stored);
+        syncingRef.current = false;
+      }
+    });
+    
+    return () => {
+      if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+      unsub();
+    };
+  }, []);
 
   useEffect(() => {
     localStorage.setItem('barberia_services', JSON.stringify(services));
@@ -169,7 +219,7 @@ export function BookingProvider({ children }: { children: ReactNode }) {
     e.preventDefault();
     if (!activeClientSlot || !clientName.trim()) return;
     const message = `Hola, soy ${clientName.trim()} y quiero reservar el turno del *${currentDayLabel}* a las *${activeClientSlot.time}* para el servicio *${selectedService?.name || ''}*.`;
-    sendWhatsApp('34123456789', message);
+    sendWhatsApp(import.meta.env.VITE_WHATSAPP_BARBER as string || '34123456789', message);
     setBookingSlots(prev =>
       prev.map(s =>
         s.id === activeClientSlot.id

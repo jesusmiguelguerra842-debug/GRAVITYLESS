@@ -25,10 +25,10 @@ function StatsDashboard({ netBalance, appointmentsCount, cutsCount, beardsCount,
   ];
 
   const pieData = [
-    { name: 'Cortes', value: cutsCount || 1 },
-    { name: 'Barbas', value: beardsCount || 1 },
-    { name: 'Combo', value: comboCount || 1 },
-  ];
+    { name: 'Cortes', value: cutsCount },
+    { name: 'Barbas', value: beardsCount },
+    { name: 'Combo', value: comboCount },
+  ].filter(d => d.value > 0);
 
   return (
     <div className="space-y-6">
