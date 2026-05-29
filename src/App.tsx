@@ -95,13 +95,6 @@ export default function App() {
     }
   }, [focusMode]);
 
-  const [scrollY, setScrollY] = useState(0);
-  useEffect(() => {
-    const handleScroll = () => setScrollY(window.scrollY);
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
-
   const handleRequestAdminPanel = () => {
     setIsMobileMenuOpen(false);
     if (isAdminAuthenticated) {
@@ -683,19 +676,9 @@ export default function App() {
           <div className="animate-fade-in">
             {/* Hero Section */}
             <section className="relative h-[90vh] md:h-[85vh] flex items-center justify-center overflow-hidden">
-              <div className="absolute inset-0 z-0" style={{ transform: `translateY(${scrollY * 0.15}px)` }}>
+              <div className="absolute inset-0 z-0">
                 <img
-                  className="w-full h-full object-cover brightness-[0.45] scale-105 transform contrast-110 hero-frame-1 absolute inset-0"
-                  alt="Barberia SARIAS Frame 1"
-                  src="/frame-1.png"
-                />
-                <img
-                  className="w-full h-full object-cover brightness-[0.45] scale-105 transform contrast-110 hero-frame-2 absolute inset-0"
-                  alt="Barberia SARIAS Frame 2"
-                  src="/frame-2.png"
-                />
-                <img
-                  className="w-full h-full object-cover brightness-[0.45] scale-105 transform contrast-110 hero-frame-3 absolute inset-0"
+                  className="w-full h-full object-cover brightness-[0.45] scale-105 transform contrast-110"
                   alt="Barberia SARIAS"
                   src="/frame-final.png"
                 />
@@ -847,13 +830,7 @@ export default function App() {
             <ClientCases />
 
             {/* Interactive Booking Section */}
-            <section id="booking-section" className="py-24 bg-[#0f172a]/50 border-y border-[#38bdf8]/15 scroll-mt-20 relative overflow-hidden">
-              <div className="absolute right-0 top-0 w-64 h-96 opacity-[0.04] pointer-events-none" style={{ transform: `translateY(${-scrollY * 0.06}px)` }}>
-                <img src="/scroll-fin.png" className="w-full h-full object-cover" alt="" />
-              </div>
-              <div className="absolute left-0 bottom-0 w-48 h-72 opacity-[0.03] pointer-events-none" style={{ transform: `translateY(${scrollY * 0.04}px)` }}>
-                <img src="/scroll-inicio.png" className="w-full h-full object-cover" alt="" />
-              </div>
+            <section id="booking-section" className="py-24 bg-[#0f172a]/50 border-y border-[#38bdf8]/15 scroll-mt-20">
               <div className="max-w-7xl mx-auto px-4 grid grid-cols-1 lg:grid-cols-12 gap-16 items-start">
                 {/* Column Left (Context) */}
                 <div className="lg:col-span-5 space-y-8">

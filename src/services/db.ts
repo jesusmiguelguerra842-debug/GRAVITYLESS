@@ -22,16 +22,15 @@ function setLocal<T>(key: string, data: T[]) {
 }
 
 async function firestoreRead<T>(key: string, firebaseOp: () => Promise<T[]>): Promise<T[]> {
-  if (!isFirebaseReady || !db) {
-    const local = getLocal<T>(key);
-    return local;
-  }
+  const local = getLocal<T>(key);
+  if (!isFirebaseReady || !db) return local;
   try {
     const result = await firebaseOp();
+    if (local.length > 0) return local;
     setLocal(key, result);
     return result;
   } catch {
-    return getLocal<T>(key);
+    return local;
   }
 }
 
