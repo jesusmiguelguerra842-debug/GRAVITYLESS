@@ -3,6 +3,7 @@ import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   PieChart, Pie, Cell,
 } from 'recharts';
+import AnimatedCounter from './AnimatedCounter';
 
 interface Props {
   netBalance: number;
@@ -34,19 +35,27 @@ function StatsDashboard({ netBalance, appointmentsCount, cutsCount, beardsCount,
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="p-4 rounded-xl bg-cyan-500/[0.04] border border-cyan-500/15">
           <p className="text-[10px] font-mono uppercase tracking-wider text-cyan-400 font-bold">Balance</p>
-          <p className="font-serif text-2xl font-bold text-white mt-1">${netBalance.toFixed(2)}</p>
+          <p className="font-serif text-2xl font-bold text-white mt-1">
+            <AnimatedCounter value={netBalance} prefix="$" decimals={2} />
+          </p>
         </div>
         <div className="p-4 rounded-xl bg-green-500/[0.04] border border-green-500/15">
           <p className="text-[10px] font-mono uppercase tracking-wider text-green-400 font-bold">Citas</p>
-          <p className="font-serif text-2xl font-bold text-white mt-1">{appointmentsCount}</p>
+          <p className="font-serif text-2xl font-bold text-white mt-1">
+            <AnimatedCounter value={appointmentsCount} />
+          </p>
         </div>
         <div className="p-4 rounded-xl bg-indigo-500/[0.04] border border-indigo-500/15">
           <p className="text-[10px] font-mono uppercase tracking-wider text-indigo-400 font-bold">Cortes</p>
-          <p className="font-serif text-2xl font-bold text-white mt-1">{cutsCount}</p>
+          <p className="font-serif text-2xl font-bold text-white mt-1">
+            <AnimatedCounter value={cutsCount} />
+          </p>
         </div>
         <div className="p-4 rounded-xl bg-amber-500/[0.04] border border-amber-500/15">
           <p className="text-[10px] font-mono uppercase tracking-wider text-amber-400 font-bold">Barbas</p>
-          <p className="font-serif text-2xl font-bold text-white mt-1">{beardsCount}</p>
+          <p className="font-serif text-2xl font-bold text-white mt-1">
+            <AnimatedCounter value={beardsCount} />
+          </p>
         </div>
       </div>
 

@@ -24,6 +24,8 @@ import {
   Sparkles,
   ChevronRight,
   X,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useToast } from './context/ToastContext';
@@ -35,6 +37,8 @@ import AdminCases from './components/admin/AdminCases';
 import AdminAccounting from './components/admin/AdminAccounting';
 import ClientCases from './components/client/ClientCases';
 import StatsDashboard from './components/StatsDashboard';
+import AnimatedCounter from './components/AnimatedCounter';
+import { playNotificationSound } from './utils/sound';
 
 export default function App() {
   const { showToast } = useToast();
@@ -64,11 +68,32 @@ export default function App() {
   const ADMIN_PIN = '1234';
   const [adminSubTab, setAdminSubTab] = useState<'dashboard' | 'turnos' | 'servicios' | 'products' | 'cases' | 'accounting'>('dashboard');
 
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [focusMode, setFocusMode] = useState(false);
+  const prevPendingCountRef = useRef(0);
+
   useEffect(() => {
     if ('Notification' in window && Notification.permission === 'default') {
       Notification.requestPermission();
     }
   }, []);
+
+  useEffect(() => {
+    if (!soundEnabled || !isAdminAuthenticated || activeTab !== 'admin') return;
+    const pendingSlots = filteredSlots.filter(s => s.status === 'pending' && s.source === 'whatsapp');
+    const currCount = pendingSlots.length;
+    const prevCount = prevPendingCountRef.current;
+    if (currCount > prevCount) {
+      playNotificationSound();
+    }
+    prevPendingCountRef.current = currCount;
+  }, [filteredSlots, soundEnabled, isAdminAuthenticated, activeTab]);
+
+  useEffect(() => {
+    if (focusMode) {
+      setAdminSubTab('turnos');
+    }
+  }, [focusMode]);
 
   const handleRequestAdminPanel = () => {
     setIsMobileMenuOpen(false);
@@ -764,11 +789,11 @@ export default function App() {
                     {/* Pre-select Button overlay */}
                     <div className="mt-6">
                       <button
-                        className={`w-full py-2.5 rounded-lg text-xs tracking-wider uppercase font-bold transition-all ${
-                          selectedService?.id === service.id
-                            ? 'bg-cyan-400 text-[#020617] shadow-[0_0_15px_rgba(56,189,248,0.25)]'
-                            : 'bg-[#1e293b]/50 text-slate-350 hover:bg-cyan-400 hover:text-slate-950 hover:shadow-[0_0_15px_rgba(56,189,248,0.25)]'
-                        }`}
+                      className={`w-full py-2.5 rounded-lg text-xs tracking-wider uppercase font-bold transition-all btn-glow ${
+                        selectedService?.id === service.id
+                          ? 'bg-cyan-400 text-[#0B0C10] shadow-[0_0_20px_rgba(56,189,248,0.3)]'
+                          : 'bg-[#1e293b]/50 text-slate-350 hover:bg-cyan-400 hover:text-slate-950 hover:shadow-[0_0_20px_rgba(56,189,248,0.3)]'
+                      }`}
                       >
                         {selectedService?.id === service.id ? 'Seleccionado' : 'Reservar este'}
                       </button>
@@ -915,9 +940,16 @@ export default function App() {
 
                           {/* Available slots in selected Date */}
                           <div>
-                            <label className="text-xs font-bold text-cyan-400 uppercase tracking-widest block mb-3 font-mono">
+                            <label className="text-xs font-bold text-cyan-400 uppercase tracking-widest block mb-1 font-mono">
                               2. Horarios Disponibles
                             </label>
+                            <div className="flex items-center gap-2 mb-3">
+                              <span className="relative flex w-2 h-2">
+                                <span className="absolute inline-flex w-full h-full rounded-full bg-green-400 opacity-75 pulse-ring"></span>
+                                <span className="relative inline-flex w-2 h-2 rounded-full bg-green-400"></span>
+                              </span>
+                              <span className="text-[9px] font-mono text-green-400/70 tracking-wider">Consultando agenda en vivo...</span>
+                            </div>
 
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-72 overflow-y-auto custom-scrollbar pr-1">
                               {filteredSlots.map((slot) => {
@@ -1366,6 +1398,32 @@ export default function App() {
 
               {renderTodayAppointments()}
             </section>
+
+            {/* Sound & Focus controls */}
+            <div className="flex items-center justify-end gap-3">
+              <button
+                onClick={() => setSoundEnabled(prev => !prev)}
+                className={`text-xs flex items-center gap-1.5 px-3 py-1.5 rounded-lg border cursor-pointer transition-colors ${
+                  soundEnabled
+                    ? 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20 hover:bg-cyan-500/20'
+                    : 'bg-slate-800/50 text-slate-500 border-slate-700/30 hover:text-slate-400'
+                }`}
+              >
+                {soundEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+                {soundEnabled ? 'Sonido' : 'Silencio'}
+              </button>
+              <button
+                onClick={() => setFocusMode(prev => !prev)}
+                className={`text-xs flex items-center gap-1.5 px-3 py-1.5 rounded-lg border cursor-pointer transition-colors ${
+                  focusMode
+                    ? 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20 hover:bg-indigo-500/20'
+                    : 'bg-slate-800/50 text-slate-500 border-slate-700/30 hover:text-slate-400'
+                }`}
+              >
+                {focusMode ? <Sparkles className="w-3.5 h-3.5" /> : <Shield className="w-3.5 h-3.5" />}
+                {focusMode ? 'Focus' : 'Normal'}
+              </button>
+            </div>
 
             <section className="glass-panel p-4 sm:p-6 rounded-2xl border border-cyan-500/10">
               <div className="mb-6">
