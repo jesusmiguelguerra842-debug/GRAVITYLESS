@@ -1,6 +1,6 @@
 {
-  "name": "The Gentry Barber Spa",
-  "description": "Plataforma de reservas de lujo y dashboard de administración para The Gentry Barber Spa.",
+  "name": "WebStudio AI",
+  "description": "Plataforma premium para venta de sitios web profesionales creados con inteligencia artificial, que incluye catálogo público, chatbot interactivo, cotizaciones y un panel administrativo completo y seguro.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
