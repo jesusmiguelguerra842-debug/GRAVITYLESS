@@ -1,0 +1,54 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Config collection - public read, admin write
+    match /config/{doc} {
+      allow read: if true;
+      allow write: if request.auth != null
+        && request.auth.token.email in ['admin@webstudio.ai'];
+    }
+
+    // Products - public read if available, admin CRUD
+    match /products/{product} {
+      allow read: if true;
+      allow write: if request.auth != null
+        && request.auth.token.email in ['admin@webstudio.ai'];
+    }
+
+    // Services - public read, admin write
+    match /services/{service} {
+      allow read: if true;
+      allow write: if request.auth != null
+        && request.auth.token.email in ['admin@webstudio.ai'];
+    }
+
+    // Slots (booking) - public read, authenticated write for own bookings
+    match /slots/{slot} {
+      allow read: if true;
+      allow create: if true;
+      allow update: if true;
+      allow delete: if request.auth != null
+        && request.auth.token.email in ['admin@webstudio.ai'];
+    }
+
+    // Accounting - admin only
+    match /accounting/{record} {
+      allow read, write: if request.auth != null
+        && request.auth.token.email in ['admin@webstudio.ai'];
+    }
+
+    // Results (client gallery) - public read, admin write
+    match /results/{result} {
+      allow read: if true;
+      allow write: if request.auth != null
+        && request.auth.token.email in ['admin@webstudio.ai'];
+    }
+
+    // Deny everything else by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

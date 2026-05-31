@@ -33,7 +33,7 @@ export default function ClientResults() {
                   <Star className="w-3 h-3 fill-yellow-400" />
                   Destacado
                 </div>
-                <CanGrowElement dataSource={`result-${r.id}`}>
+                <CanGrowElement>
                 <div className="aspect-[4/3] overflow-hidden" style={{ cursor: 'grab' }}>
                   <img src={r.image} alt={r.clientName} className="w-full h-full object-cover hover:scale-105 transition-transform duration-700" />
                 </div>
@@ -54,7 +54,7 @@ export default function ClientResults() {
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
             {rest.map(r => (
               <div key={r.id} className="group bg-slate-950/60 border border-white/5 rounded-2xl overflow-hidden hover:border-cyan-500/20 transition-all duration-500">
-                <CanGrowElement dataSource={`result-${r.id}`}>
+                <CanGrowElement>
                 <div className="aspect-[4/3] overflow-hidden" style={{ cursor: 'grab' }}>
                   <img src={r.image} alt={r.clientName} className="w-full h-full object-cover hover:scale-105 transition-transform duration-700" />
                 </div>
